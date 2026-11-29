@@ -12,5 +12,18 @@
     "explicit": false,
     "cover": "podcast/cover.jpg"
   },
-  "episodes": []
+  "episodes": [
+    {
+      "slug": "ep01-playoff-race",
+      "title": "Two Weeks to Glory: Who's In, Who's Out, Who's Sweating",
+      "summary": "Two weeks left in the ROTC regular season. Max and Liz sort out who has clinched, who's done, and who's on the bubble: the Badgers-Chuckers grudge match, a Beast Quake title fight, the players who have to deliver, and the spoilers with a history of ruining December.",
+      "file": "rotc-podcast-ep01-playoff-race.mp3",
+      "bytes": 6280443,
+      "duration": 523,
+      "season": 2026,
+      "number": 1,
+      "published": "2026-11-29T17:59:26-05:00",
+      "guid": "rotc-podcast-65878ab3-11a8-486c-9a41-d5a261900d22"
+    }
+  ]
 }
