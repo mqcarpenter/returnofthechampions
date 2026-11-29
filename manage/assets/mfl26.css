@@ -1304,3 +1304,63 @@ a.rotc-nav-inactive:hover{ color:#8a7a6c99 !important; background:none !importan
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M10 14 21 3'/%3E%3C/svg%3E") no-repeat center/contain;
 }
 .rotc-player-mfl-link:hover{ color:var(--accent); opacity:1; }
+
+/* ---- ROTC Podcast (templates/podcast-player.php, podcast/index.php) ---- */
+.rotc-pod-page{ max-width:860px; margin:18px auto; padding:0 12px; }
+.rotc-pod-row{ display:flex; gap:14px; align-items:flex-start; }
+.rotc-pod-hero{ padding-top:14px; }
+.rotc-pod-cover{ border-radius:10px; flex:none; object-fit:cover; background:var(--ink); }
+.rotc-pod-body{ min-width:0; }
+.rotc-pod-meta{ font-size:12px; color:var(--muted); margin:2px 0 4px; }
+.rotc-pod-title{ font-family:"Roboto Condensed","Arial Narrow",sans-serif; font-weight:700; font-size:18px; color:var(--ink); line-height:1.2; }
+.rotc-pod-sum{ font-size:14px; line-height:1.45; margin:6px 0 0; color:var(--ink); }
+.rotc-pod-audio{ width:100%; margin-top:12px; display:block; }
+.rotc-pod-subs{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.rotc-pod-sub{ font:700 12px "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.04em; padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:var(--paper); color:var(--ink); text-decoration:none; cursor:pointer; }
+.rotc-pod-sub:hover{ border-color:var(--accent); color:var(--accent); }
+@media (max-width:560px){ .rotc-pod-hero{ flex-direction:column; } }
+
+/* ---- ROTC Podcast sidebar player (templates/podcast-player.php) ----
+   Colors from the show logo (The Buckley Championship Hour): navy + gold. */
+.rotc-podp{ --pod-navy:#143256; --pod-navy-2:#0E2542; --pod-gold:#F3A916; --pod-gold-deep:#CF7906; --on-ink:#FDFBF7;
+  background:linear-gradient(180deg,var(--pod-navy) 0%,var(--pod-navy-2) 100%); color:var(--on-ink); border-radius:var(--radius); padding:14px 14px 12px; margin-bottom:18px;
+  border-top:3px solid var(--pod-gold); font-family:"Roboto",Arial,sans-serif;
+  display:flex; flex-direction:column; box-sizing:border-box; }
+.rotc-podp-grow{ flex:1 1 0; min-height:4px; }
+.rotc-podp-head{ display:flex; align-items:center; gap:8px; font:700 13px "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.08em; }
+.rotc-podp-mic{ width:16px; height:16px; background:var(--pod-gold); flex:none;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='12' rx='3'/%3E%3Cpath d='M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8'/%3E%3C/svg%3E") no-repeat center/contain;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='12' rx='3'/%3E%3Cpath d='M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8'/%3E%3C/svg%3E") no-repeat center/contain; }
+.rotc-podp-all{ margin-left:auto; color:#A9B7CC; font:400 12px "Roboto",sans-serif; text-transform:none; letter-spacing:0; text-decoration:none; }
+.rotc-podp-all:hover{ color:var(--pod-gold); }
+.rotc-podp-now{ display:flex; gap:12px; align-items:center; margin-top:12px; }
+.rotc-podp-cover{ width:128px; height:128px; border-radius:12px; box-shadow:0 6px 18px rgba(0,0,0,.35); object-fit:cover; flex:none; background:#fff; }
+.rotc-podp-info{ min-width:0; }
+.rotc-podp-meta{ font-size:11px; color:#A9B7CC; text-transform:uppercase; letter-spacing:.05em; }
+.rotc-podp-title{ font:700 19px/1.2 "Roboto Condensed",sans-serif; margin-top:3px; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+.rotc-podp-wave{ display:flex; align-items:center; gap:2px; height:44px; margin-top:14px; cursor:pointer; outline:none; }
+.rotc-podp-wave:focus-visible{ box-shadow:0 0 0 2px var(--pod-gold); border-radius:4px; }
+.rotc-podp-wave i{ flex:1; min-width:2px; border-radius:2px; background:rgba(253,251,247,.28); transition:background .15s; }
+.rotc-podp-wave i.on{ background:var(--pod-gold); }
+.rotc-podp-wave:hover i:not(.on){ background:rgba(253,251,247,.42); }
+.rotc-podp-times{ display:flex; justify-content:space-between; font-size:11px; color:#A9B7CC; margin-top:4px; font-variant-numeric:tabular-nums; }
+.rotc-podp-ctrls{ display:flex; align-items:center; justify-content:space-between; margin-top:8px; }
+.rotc-podp-btn{ background:none; border:0; color:var(--on-ink); cursor:pointer; font:700 18px "Roboto Condensed",sans-serif; padding:6px; display:inline-flex; align-items:center; gap:1px; text-decoration:none; opacity:.85; }
+.rotc-podp-btn span{ font-size:11px; }
+.rotc-podp-btn:hover{ color:var(--pod-gold); opacity:1; }
+.rotc-podp-speed{ font-size:13px; min-width:40px; border:1px solid rgba(253,251,247,.25); border-radius:999px; padding:3px 8px; justify-content:center; }
+.rotc-podp-play{ width:52px; height:52px; border-radius:50%; border:0; background:var(--pod-gold); cursor:pointer; display:grid; place-items:center;
+  box-shadow:0 4px 14px rgba(243,169,22,.40); transition:transform .1s; }
+.rotc-podp-play:hover{ transform:scale(1.06); }
+.rotc-podp-ico{ width:0; height:0; border-style:solid; border-width:10px 0 10px 16px; border-color:transparent transparent transparent var(--pod-navy); margin-left:4px; }
+.rotc-podp.playing .rotc-podp-ico{ width:14px; height:18px; border:0; margin:0; border-left:5px solid var(--pod-navy); border-right:5px solid var(--pod-navy); }
+.rotc-podp-list{ list-style:none; margin:10px 0 0; padding:8px 0 0; border-top:1px solid rgba(255,255,255,.12); }
+.rotc-podp-list button{ all:unset; box-sizing:border-box; display:block; width:100%; padding:7px 8px; border-radius:8px; cursor:pointer; }
+.rotc-podp-list button:hover{ background:rgba(255,255,255,.06); }
+.rotc-podp-list button.on .rotc-podp-li-t{ color:var(--pod-gold); }
+.rotc-podp-li-t{ display:block; font:700 13px/1.25 "Roboto Condensed",sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rotc-podp-li-m{ display:block; font-size:11px; color:#A9B7CC; margin-top:2px; }
+.rotc-podp-subs{ display:flex; align-items:center; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,255,255,.12); font-size:11px; color:#A9B7CC; text-transform:uppercase; letter-spacing:.05em; }
+.rotc-podp-subs a, .rotc-podp-subs button{ font:700 11px "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.05em; color:var(--on-ink); background:none;
+  border:1px solid rgba(253,251,247,.25); border-radius:999px; padding:4px 10px; cursor:pointer; text-decoration:none; }
+.rotc-podp-subs a:hover, .rotc-podp-subs button:hover{ border-color:var(--pod-gold); color:var(--pod-gold); }

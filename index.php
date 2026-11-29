@@ -35,5 +35,16 @@ if ($uri === '/' || $uri === '' || $uri === '/index.php') {
     exit;
 }
 
+// The ROTC Podcast. These two URLs are what subscribers' apps hold, so
+// they must never move. See manage/includes/podcast.php.
+if ($uri === '/podcast/feed.xml' || $uri === '/podcast/feed' || $uri === '/feed/podcast') {
+    require __DIR__ . '/manage/podcast/feed.php';
+    exit;
+}
+if ($uri === '/podcast' || $uri === '/podcast/') {
+    require __DIR__ . '/manage/podcast/index.php';
+    exit;
+}
+
 define('WP_USE_THEMES', true);
 require __DIR__ . '/wp/wp-blog-header.php';

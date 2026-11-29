@@ -208,6 +208,10 @@ const ROTC_HOME_NFL_ABBR = [
 
   <aside class="home-sidebar">
     <?php
+    // The ROTC Podcast player tops the sidebar, above Instagram, per
+    // Matteo's call. Renders nothing until episode 1 is published.
+    include __DIR__ . '/templates/podcast-player.php';
+
     // Instagram / Top Free Agents tabs run ABOVE Smack Feed per Matteo's
     // call. Instagram (@returnofthechampions) is the primary, open tab; it
     // replaced Draft Trends. It doesn't need MFL, so it shows even without
