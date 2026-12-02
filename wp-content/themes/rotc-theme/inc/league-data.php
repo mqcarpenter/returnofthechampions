@@ -125,3 +125,32 @@ function rotc_theme_get_top_players(): ?array {
     set_transient($key . '_stale', $data, DAY_IN_SECONDS);
     return $data;
 }
+
+/**
+ * Latest podcast episode + latest Instagram post for the compact sidebar
+ * card (template-parts/sidebar-media.php), from manage/api/wp-media.php.
+ * Same transient + stale-fallback pattern as the feeds above. Instagram
+ * image URLs are signed and expire after about a day, so the stale copy is
+ * capped at a day too.
+ *
+ * @return array|null Decoded feed, or null if unreachable -- callers render
+ *   nothing in that case.
+ */
+function rotc_theme_get_media(): ?array {
+    $key = 'rotc_media_feed';
+    $cached = get_transient($key);
+    if (is_array($cached)) return $cached;
+
+    $response = wp_remote_get(trailingslashit(home_url()) . 'manage/api/wp-media.php', ['timeout' => 6]);
+    if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+        $stale = get_transient($key . '_stale');
+        return is_array($stale) ? $stale : null;
+    }
+
+    $data = json_decode(wp_remote_retrieve_body($response), true);
+    if (!is_array($data)) return null;
+
+    set_transient($key, $data, 10 * MINUTE_IN_SECONDS);
+    set_transient($key . '_stale', $data, DAY_IN_SECONDS);
+    return $data;
+}

@@ -18,6 +18,8 @@
  * - "More News" sidebar now shows a thumbnail per item, not bare text.
  * - "Top Players" sidebar widget (season leaders, position tabs, hover
  *   photo cards) between Scores and More News.
+ * - Compact "Listen + Follow" card (latest podcast episode + latest
+ *   Instagram post) at the top of the sidebar, above Scores (2026-12).
  * - A related-posts grid (reusing the same card partial the homepage/
  *   archive use) now runs below the article body -- previously nothing
  *   followed the post at all.
@@ -89,6 +91,7 @@ get_header();
   </main>
 
   <aside class="rotc-sidebar">
+    <?php get_template_part('template-parts/sidebar-media'); ?>
     <?php get_template_part('template-parts/sidebar-scores'); ?>
     <?php get_template_part('template-parts/sidebar-top-players'); ?>
     <div class="rotc-card">

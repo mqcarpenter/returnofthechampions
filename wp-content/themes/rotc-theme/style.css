@@ -333,3 +333,21 @@ body .epkb-category-level-2-3__cat-name{
 #rotc-pc-name{ font:700 15px 'Roboto Condensed',sans-serif; margin-top:8px; }
 #rotc-pc-bio{ color:var(--muted); font-size:12px; margin-top:2px; }
 #rotc-pc-stats{ font-size:13px; margin-top:8px; padding-top:8px; border-top:1px solid var(--line); }
+
+/* ---- Sidebar "Listen + Follow" card (template-parts/sidebar-media.php) ---- */
+.rotc-media-card{ padding-top:10px; padding-bottom:10px; }
+.rotc-media-row{ display:flex; align-items:center; gap:10px; padding:6px 0; color:var(--ink); }
+.rotc-media-row + .rotc-media-row{ border-top:1px solid var(--line); }
+.rotc-media-thumb{ position:relative; flex:0 0 48px; width:48px; height:48px; border-radius:8px; overflow:hidden; background:var(--sand); border:0; padding:0; display:block; }
+.rotc-media-thumb img{ width:100%; height:100%; object-fit:cover; display:block; }
+.rotc-media-play{ cursor:pointer; }
+.rotc-media-play-ico{ position:absolute; inset:0; margin:auto; width:24px; height:24px; border-radius:50%; background:rgba(42,24,16,.78); transition:background .15s; }
+.rotc-media-play-ico::after{ content:""; position:absolute; left:9px; top:7px; border-style:solid; border-width:5px 0 5px 8px; border-color:transparent transparent transparent var(--on-ink); }
+.rotc-media-play:hover .rotc-media-play-ico, .rotc-media-play:focus-visible .rotc-media-play-ico{ background:var(--accent); }
+.is-playing .rotc-media-play-ico{ background:var(--accent); }
+.is-playing .rotc-media-play-ico::after{ left:8px; top:7px; width:3px; height:10px; border:0; background:var(--on-ink); box-shadow:5px 0 0 var(--on-ink); }
+.rotc-media-text{ min-width:0; display:flex; flex-direction:column; gap:1px; color:var(--ink); }
+.rotc-media-kicker{ font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rotc-media-title{ font-size:13px; line-height:1.3; font-weight:500; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+a.rotc-media-text:hover .rotc-media-title, a.rotc-media-ig:hover .rotc-media-title{ color:var(--accent); }
+.rotc-media-follow{ display:block; border-top:1px solid var(--line); padding-top:8px; margin-top:2px; font-size:12px; font-weight:600; }
