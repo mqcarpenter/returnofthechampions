@@ -35,7 +35,7 @@ if (!$rotc_pod && !$rotc_ig && !$rotc_media) return;
           <span class="rotc-media-latest"><?php echo esc_html(($rotc_pod['number'] ? 'Latest: Ep. ' . $rotc_pod['number'] : 'Latest') . ' · ' . $rotc_pod['duration']); ?></span>
         </div>
       </div>
-      <a class="rotc-media-cta" href="<?php echo esc_url($rotc_pod['page']); ?>"><?php esc_html_e('All episodes &amp; subscribe', 'rotc-theme'); ?> &rarr;</a>
+      <a class="rotc-media-cta" href="<?php echo esc_url($rotc_pod['page']); ?>"><?php esc_html_e('All episodes & subscribe', 'rotc-theme'); ?> &rarr;</a>
       <audio preload="none" src="<?php echo esc_url($rotc_pod['audio']); ?>"></audio>
     </section>
   <?php endif; ?>
