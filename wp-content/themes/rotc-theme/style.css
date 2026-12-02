@@ -334,20 +334,29 @@ body .epkb-category-level-2-3__cat-name{
 #rotc-pc-bio{ color:var(--muted); font-size:12px; margin-top:2px; }
 #rotc-pc-stats{ font-size:13px; margin-top:8px; padding-top:8px; border-top:1px solid var(--line); }
 
-/* ---- Sidebar "Listen + Follow" card (template-parts/sidebar-media.php) ---- */
-.rotc-media-card{ padding-top:10px; padding-bottom:10px; }
-.rotc-media-row{ display:flex; align-items:center; gap:10px; padding:6px 0; color:var(--ink); }
-.rotc-media-row + .rotc-media-row{ border-top:1px solid var(--line); }
-.rotc-media-thumb{ position:relative; flex:0 0 48px; width:48px; height:48px; border-radius:8px; overflow:hidden; background:var(--sand); border:0; padding:0; display:block; }
+/* ---- Sidebar podcast + Instagram card (template-parts/sidebar-media.php) ---- */
+.rotc-media-card{ padding-top:14px; padding-bottom:14px; }
+.rotc-media-block + .rotc-media-block{ border-top:1px solid var(--line); margin-top:14px; padding-top:14px; }
+.rotc-media-label{ display:flex; align-items:center; gap:7px; font-family:"Roboto Condensed","Arial Narrow",sans-serif; font-size:13px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--ink); margin-bottom:10px; }
+.rotc-media-ico{ width:20px; height:20px; border-radius:6px; flex:0 0 20px; position:relative; }
+.rotc-media-ico-mic{ background:var(--accent); }
+.rotc-media-ico-mic::before{ content:""; position:absolute; left:7px; top:3px; width:6px; height:9px; border-radius:3px; background:#fff; }
+.rotc-media-ico-mic::after{ content:""; position:absolute; left:5px; top:8px; width:10px; height:8px; border:2px solid #fff; border-top:0; border-radius:0 0 6px 6px; box-sizing:border-box; }
+.rotc-media-ico-ig{ background:radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285AEB 90%); }
+.rotc-media-ico-ig::before{ content:""; position:absolute; inset:4px; border:2px solid #fff; border-radius:5px; }
+.rotc-media-ico-ig::after{ content:""; position:absolute; left:7px; top:7px; width:6px; height:6px; border:2px solid #fff; border-radius:50%; box-sizing:border-box; }
+.rotc-media-body{ display:flex; align-items:center; gap:12px; color:var(--ink); }
+.rotc-media-thumb{ position:relative; flex:0 0 72px; width:72px; height:72px; border-radius:10px; overflow:hidden; background:var(--sand); border:0; padding:0; display:block; }
 .rotc-media-thumb img{ width:100%; height:100%; object-fit:cover; display:block; }
 .rotc-media-play{ cursor:pointer; }
-.rotc-media-play-ico{ position:absolute; inset:0; margin:auto; width:24px; height:24px; border-radius:50%; background:rgba(42,24,16,.78); transition:background .15s; }
-.rotc-media-play-ico::after{ content:""; position:absolute; left:9px; top:7px; border-style:solid; border-width:5px 0 5px 8px; border-color:transparent transparent transparent var(--on-ink); }
-.rotc-media-play:hover .rotc-media-play-ico, .rotc-media-play:focus-visible .rotc-media-play-ico{ background:var(--accent); }
-.is-playing .rotc-media-play-ico{ background:var(--accent); }
-.is-playing .rotc-media-play-ico::after{ left:8px; top:7px; width:3px; height:10px; border:0; background:var(--on-ink); box-shadow:5px 0 0 var(--on-ink); }
-.rotc-media-text{ min-width:0; display:flex; flex-direction:column; gap:1px; color:var(--ink); }
-.rotc-media-kicker{ font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.rotc-media-title{ font-size:13px; line-height:1.3; font-weight:500; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-a.rotc-media-text:hover .rotc-media-title, a.rotc-media-ig:hover .rotc-media-title{ color:var(--accent); }
-.rotc-media-follow{ display:block; border-top:1px solid var(--line); padding-top:8px; margin-top:2px; font-size:12px; font-weight:600; }
+.rotc-media-play-ico{ position:absolute; inset:0; margin:auto; width:32px; height:32px; border-radius:50%; background:rgba(42,24,16,.78); transition:background .15s; }
+.rotc-media-play-ico::after{ content:""; position:absolute; left:12px; top:9px; border-style:solid; border-width:7px 0 7px 11px; border-color:transparent transparent transparent var(--on-ink); }
+.rotc-media-play:hover .rotc-media-play-ico, .rotc-media-play:focus-visible .rotc-media-play-ico, .is-playing .rotc-media-play-ico{ background:var(--accent); }
+.is-playing .rotc-media-play-ico::after{ left:11px; top:10px; width:4px; height:12px; border:0; background:var(--on-ink); box-shadow:6px 0 0 var(--on-ink); }
+.rotc-media-text{ min-width:0; display:flex; flex-direction:column; gap:2px; }
+.rotc-media-name{ font-size:15px; font-weight:700; line-height:1.25; color:var(--ink); }
+.rotc-media-desc{ font-size:13px; line-height:1.35; color:var(--ink-2); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.rotc-media-latest{ font-size:12px; font-weight:600; color:var(--muted); }
+a.rotc-media-name:hover, a.rotc-media-body:hover .rotc-media-name{ color:var(--accent); }
+.rotc-media-cta{ display:inline-block; margin-top:10px; font-size:13px; font-weight:700; color:var(--accent); }
+.rotc-media-cta:hover{ text-decoration:underline; }
