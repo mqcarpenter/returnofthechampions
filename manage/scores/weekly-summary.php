@@ -21,8 +21,8 @@ include __DIR__ . '/../templates/header.php';
 $configPath = getenv('ROTC_CONFIG_PATH') ?: (dirname($_SERVER['DOCUMENT_ROOT']) . '/config.php');
 $fetchError = !file_exists($configPath);
 
-$startWeek = max(1, (int) ($_GET['from'] ?? 1));
-$endWeek = min(17, (int) ($_GET['to'] ?? 5));
+$startWeek = max(1, min(17, (int) ($_GET['from'] ?? 1)));
+$endWeek = max(1, min(17, (int) ($_GET['to'] ?? 5)));
 if ($endWeek < $startWeek) $endWeek = $startWeek;
 
 $franchises = [];

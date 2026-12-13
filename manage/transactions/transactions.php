@@ -34,7 +34,9 @@ include __DIR__ . '/../templates/header.php';
 $configPath = getenv('ROTC_CONFIG_PATH') ?: (dirname($_SERVER['DOCUMENT_ROOT']) . '/config.php');
 $fetchError = !file_exists($configPath);
 
-$filter = $_GET['type'] ?? 'DEFAULT';
+// Only the filter tabs this page offers ($typeOptions below) reach MFL.
+$filter = is_string($_GET['type'] ?? null) ? $_GET['type'] : 'DEFAULT';
+if (!in_array($filter, ['DEFAULT', '*', 'TRADE', 'IR'], true)) $filter = 'DEFAULT';
 $franchises = [];
 $rows = [];
 $players = [];

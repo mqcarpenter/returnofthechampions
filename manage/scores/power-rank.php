@@ -37,7 +37,9 @@ include __DIR__ . '/../templates/header.php';
 $configPath = getenv('ROTC_CONFIG_PATH') ?: (dirname($_SERVER['DOCUMENT_ROOT']) . '/config.php');
 $fetchError = !file_exists($configPath);
 
-$throughWeek = max(1, (int) ($_GET['week'] ?? 17));
+// Clamped: this page fetches one weeklyResults per week up to here, so an
+// unbounded ?week= would loop MFL fetches (QC 2026-12-12).
+$throughWeek = max(1, min(18, (int) ($_GET['week'] ?? 17)));
 $franchises = [];
 $stats = [];
 

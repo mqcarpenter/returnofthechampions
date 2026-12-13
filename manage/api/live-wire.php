@@ -35,7 +35,7 @@ require_once __DIR__ . '/../includes/live-wire-espn.php';
 header('Cache-Control: no-store, max-age=0');
 
 try {
-    $week = isset($_GET['W']) && ctype_digit((string) $_GET['W']) ? (int) $_GET['W'] : null;
+    $week = isset($_GET['W']) && is_string($_GET['W']) && ctype_digit($_GET['W']) ? max(1, min(18, (int) $_GET['W'])) : null;
     $state = rotc_live_wire_state($week);
     if ($state === null) {
         // Preseason or a week that hasn't kicked off. Not an error --

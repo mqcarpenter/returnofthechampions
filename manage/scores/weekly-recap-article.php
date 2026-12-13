@@ -32,8 +32,11 @@ include __DIR__ . '/../templates/header.php';
 $configPath = getenv('ROTC_CONFIG_PATH') ?: (dirname($_SERVER['DOCUMENT_ROOT']) . '/config.php');
 $fetchError = !file_exists($configPath);
 
-$explicitYear = isset($_GET['year']) ? (int) $_GET['year'] : null;
-$explicitWeek = isset($_GET['week']) ? (int) $_GET['week'] : null;
+// Clamped so arbitrary ?year=/?week= values can't trigger fetches (and
+// 24h cache files) for seasons/weeks that don't exist.
+$explicitYear = isset($_GET['year']) && is_string($_GET['year']) && ctype_digit($_GET['year']) ? (int) $_GET['year'] : null;
+if ($explicitYear !== null && ($explicitYear < 2020 || $explicitYear > (int) date('Y'))) $explicitYear = null;
+$explicitWeek = isset($_GET['week']) && is_string($_GET['week']) && ctype_digit($_GET['week']) ? max(1, min(17, (int) $_GET['week'])) : null;
 $year = $explicitYear ?? 2025;
 $week = $explicitWeek ?? 17;
 $recap = null;

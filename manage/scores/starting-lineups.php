@@ -18,7 +18,7 @@ include __DIR__ . '/../templates/header.php';
 $configPath = getenv('ROTC_CONFIG_PATH') ?: (dirname($_SERVER['DOCUMENT_ROOT']) . '/config.php');
 $fetchError = !file_exists($configPath);
 
-$week = max(1, (int) ($_GET['week'] ?? 1));
+$week = max(1, min(18, (int) ($_GET['week'] ?? 1)));
 $franchises = [];
 $lineups = [];
 

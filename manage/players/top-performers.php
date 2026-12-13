@@ -37,7 +37,11 @@ include __DIR__ . '/../templates/header.php';
 $configPath = getenv('ROTC_CONFIG_PATH') ?: (dirname($_SERVER['DOCUMENT_ROOT']) . '/config.php');
 $fetchError = !file_exists($configPath);
 
-$weekParam = $_GET['week'] ?? 'YTD';
+// 'YTD' or a week number 1-18; anything else falls back to the season view.
+$weekParam = is_string($_GET['week'] ?? null) ? $_GET['week'] : 'YTD';
+if ($weekParam !== 'YTD') {
+    $weekParam = ctype_digit($weekParam) && (int) $weekParam >= 1 && (int) $weekParam <= 18 ? (string) (int) $weekParam : 'YTD';
+}
 $posFilter = $_GET['pos'] ?? '';
 $faOnly    = !empty($_GET['fa']);
 $teamParam = $_GET['team'] ?? '';

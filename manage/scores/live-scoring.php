@@ -46,7 +46,7 @@ if (!$fetchError) {
     // Managers otherwise have no way to see what this page does before
     // the season starts -- same reasoning as /draft-board?demo=1.
     $isDemo = ($_GET['demo'] ?? '') === '1';
-    $week = isset($_GET['week']) && ctype_digit((string) $_GET['week']) ? (int) $_GET['week'] : null;
+    $week = isset($_GET['week']) && is_string($_GET['week']) && ctype_digit($_GET['week']) ? max(1, min(18, (int) $_GET['week'])) : null;
 
     // ?m=0006-0013 drills into one matchup. Keyed by franchise ids rather
     // than a list index so a link stays valid when the board reorders

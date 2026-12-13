@@ -19,7 +19,7 @@ $fetchError = !file_exists($configPath);
 $franchises = [];
 $rows = [];
 $franchiseId = $_GET['franchise'] ?? '';
-$week = max(1, (int) ($_GET['week'] ?? 1));
+$week = max(1, min(18, (int) ($_GET['week'] ?? 1)));
 
 if (!$fetchError) {
     require_once $configPath;
