@@ -8,10 +8,12 @@
  * the ingestion after new games are played and every table below reflects
  * it automatically, no separate "refresh the records" step.
  *
- * Covers 2004-2025 (MFL has no record of this league's first season, 2003 —
- * see rotchist_mfl_schema.sql). Career totals below are therefore a floor,
+ * Covers 2004 to the current season's last completed week (MFL has no
+ * record of this league's first season, 2003 -- see
+ * sql/rotchist_mfl_schema.sql). tools/rotchist_mfl_ingest.php keeps the
+ * current season up to date weekly (cron: tools/weekly_history_update.sh). Career totals below are therefore a floor,
  * not the true all-time number, for any franchise that played in 2003; the
- * older rotchist_ tables (from mflhistory.com) still have full 2003-2025
+ * older rotchist_ tables (from mflhistory.com) still have 2003-2025
  * coverage if that gap matters for a given report later.
  */
 
@@ -419,6 +421,72 @@ if (!$fetchError) {
     }
 }
 
+// This week's matchups, each with its all-time series (top of the Head to Head
+// tab). The schedule comes live from MFL and the week rolls forward on its own
+// once the previous one completes (rotc_current_recap_week(), the homepage
+// recap's rule); the series counts every game in rotchist_mfl_games, which
+// tools/rotchist_mfl_ingest.php refreshes weekly. Hidden when MFL has no
+// scheduled matchups for the week (playoffs run off the bracket; offseason).
+$h2hThisWeek = [];
+$h2hThisWeekNum = null;
+if (!$fetchError && defined('MFL_YEAR') && $h2hMflIdByFranchise) {
+    try {
+        require_once __DIR__ . '/../includes/mfl-api.php';
+        require_once __DIR__ . '/../includes/weekly-recap.php';
+        $twYear = (int) MFL_YEAR;
+        $twDone = rotc_current_recap_week($twYear);
+        $h2hThisWeekNum = $twDone ? (int) $twDone['week'] + 1 : 1;
+        $twSched = mfl_cached_get('schedule', 3600, ['W' => $h2hThisWeekNum]);
+        $twMatchups = mfl_normalize_list($twSched['schedule']['weeklySchedule']['matchup'] ?? null);
+
+        $twStableId = array_flip(array_map('strval', $h2hMflIdByFranchise)); // MFL id -> stable id
+        $twRecord = [];
+        $st = $db->prepare("SELECT franchise_mfl_id, wins, losses, ties FROM rotchist_mfl_standings WHERE season = :s");
+        $st->execute(['s' => $twYear]);
+        foreach ($st->fetchAll() as $r) {
+            $twRecord[$r['franchise_mfl_id']] = (int) $r['wins'] . '-' . (int) $r['losses'] . ((int) $r['ties'] ? '-' . (int) $r['ties'] : '');
+        }
+        $twSeries = $db->prepare("
+            SELECT season, week, is_playoff, franchise1_id, franchise1_score, franchise2_score
+            FROM rotchist_mfl_games
+            WHERE ((franchise1_id = :a1 AND franchise2_id = :b1) OR (franchise1_id = :b2 AND franchise2_id = :a2))
+              AND franchise1_score IS NOT NULL AND franchise2_score IS NOT NULL
+            ORDER BY season DESC, week DESC
+        ");
+
+        foreach ($twMatchups as $mu) {
+            $sides = mfl_normalize_list($mu['franchise'] ?? null);
+            if (count($sides) !== 2) continue;
+            // Away team first, home second, the way the schedule reads.
+            if ((string) ($sides[0]['isHome'] ?? '0') === '1') $sides = [$sides[1], $sides[0]];
+            $aMfl = (string) ($sides[0]['id'] ?? '');
+            $bMfl = (string) ($sides[1]['id'] ?? '');
+            $aId = $twStableId[$aMfl] ?? null;
+            $bId = $twStableId[$bMfl] ?? null;
+            if (!$aId || !$bId) continue;
+
+            $twSeries->execute(['a1' => $aId, 'b1' => $bId, 'a2' => $aId, 'b2' => $bId]);
+            $aW = 0; $bW = 0; $t = 0; $last = null;
+            foreach ($twSeries->fetchAll() as $g) {
+                $aIsF1 = (int) $g['franchise1_id'] === (int) $aId;
+                $as = (float) ($aIsF1 ? $g['franchise1_score'] : $g['franchise2_score']);
+                $bs = (float) ($aIsF1 ? $g['franchise2_score'] : $g['franchise1_score']);
+                if ($as > $bs) $aW++; elseif ($bs > $as) $bW++; else $t++;
+                if ($last === null) $last = ['season' => (int) $g['season'], 'week' => (int) $g['week'], 'playoff' => (int) $g['is_playoff'], 'a' => $as, 'b' => $bs];
+            }
+            $h2hThisWeek[] = [
+                'a_id' => (int) $aId, 'b_id' => (int) $bId,
+                'a_name' => $h2hNamesById[$aId] ?? ('Franchise #' . $aId),
+                'b_name' => $h2hNamesById[$bId] ?? ('Franchise #' . $bId),
+                'a_rec' => $twRecord[$aMfl] ?? null, 'b_rec' => $twRecord[$bMfl] ?? null,
+                'a_wins' => $aW, 'b_wins' => $bW, 'ties' => $t, 'last' => $last,
+            ];
+        }
+    } catch (Throwable $e) {
+        $h2hThisWeek = []; // never let a schedule hiccup take down the records page
+    }
+}
+
 /**
  * Football-field-styled win/loss share bar: green turf, yard lines, end
  * zones tinted with each team's helmet, a "line of scrimmage" marking the
@@ -605,6 +673,35 @@ function rotc_h2h_rivalry_table(array $rows, array $namesById, array $mflIdMap, 
         </div>
 
         <div class="card rotc-history-panel" id="hist-h2h"<?= $h2hDefaultActive ? '' : ' hidden' ?>>
+          <?php if ($h2hThisWeek): ?>
+            <h3>Week <?= (int) $h2hThisWeekNum ?> Matchups &mdash; All-Time Series</h3>
+            <div class="rotc-h2h-rivalry-list">
+              <?php foreach ($h2hThisWeek as $m):
+                $aH = rotc_h2h_helmet($m['a_id'], $h2hMflIdByFranchise);
+                $bH = rotc_h2h_helmet($m['b_id'], $h2hMflIdByFranchise);
+                $games = $m['a_wins'] + $m['b_wins'] + $m['ties'];
+                if ($games === 0) {
+                    $series = 'First meeting';
+                } else {
+                    $tieTxt = $m['ties'] ? '-' . $m['ties'] : '';
+                    if ($m['a_wins'] === $m['b_wins']) $series = 'Series tied ' . $m['a_wins'] . '-' . $m['b_wins'] . $tieTxt;
+                    elseif ($m['a_wins'] > $m['b_wins']) $series = $m['a_name'] . ' leads ' . $m['a_wins'] . '-' . $m['b_wins'] . $tieTxt;
+                    else $series = $m['b_name'] . ' leads ' . $m['b_wins'] . '-' . $m['a_wins'] . $tieTxt;
+                    $l = $m['last'];
+                    $series .= ' · last met ' . $l['season'] . ($l['playoff'] ? ' playoffs' : '') . ' wk ' . $l['week']
+                        . ' (' . number_format($l['a'], 1) . '-' . number_format($l['b'], 1) . ')';
+                }
+              ?>
+                <a class="rotc-h2h-rivalry-row" href="?teamA=<?= $m['a_id'] ?>&teamB=<?= $m['b_id'] ?>#hist-h2h">
+                  <span class="rotc-h2h-rivalry-team"><?php if ($aH): ?><img src="<?= htmlspecialchars($aH) ?>" alt="" class="rotc-h2h-mini-helmet"><?php endif; ?><?= htmlspecialchars($m['a_name']) ?><?= $m['a_rec'] ? ' (' . htmlspecialchars($m['a_rec']) . ')' : '' ?></span>
+                  <span class="rotc-h2h-rivalry-vs">at</span>
+                  <span class="rotc-h2h-rivalry-team"><?php if ($bH): ?><img src="<?= htmlspecialchars($bH) ?>" alt="" class="rotc-h2h-mini-helmet"><?php endif; ?><?= htmlspecialchars($m['b_name']) ?><?= $m['b_rec'] ? ' (' . htmlspecialchars($m['b_rec']) . ')' : '' ?></span>
+                  <span class="rotc-h2h-rivalry-metric"><?= htmlspecialchars($series) ?></span>
+                </a>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+
           <h3>Compare Two Franchises</h3>
           <form method="get" class="rotc-h2h-selector">
             <select name="teamA">

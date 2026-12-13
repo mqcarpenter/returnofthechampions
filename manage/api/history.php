@@ -6,7 +6,8 @@
  * as the history pages, so the numbers match what the site shows:
  *   - rotchist_mfl_* tables via rotchist_db() (the SELECT-only DB user,
  *     see includes/rotchist-db.php) for records, head to head, rivalries,
- *     and team careers. Coverage 2004-2025 per history/index.php.
+ *     and team careers. Coverage 2004 to the current
+ *     season's last completed week (updated weekly).
  *   - includes/hall-of-fame.php for champions (MFL brackets 2017+, the
  *     manual list for 1999-2016).
  *

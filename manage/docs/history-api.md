@@ -8,14 +8,15 @@ site.
 - GET only. Public, like the history pages. `Cache-Control: public, max-age=3600`.
 - Reads the `rotchist_` database through `rotchist_db()` (the SELECT-only
   user). Hall of Fame reads MFL through `includes/hall-of-fame.php`.
-- Database coverage is 2004-2025 (MFL has no record of 2003). Career totals
+- Database coverage is 2004 through the current season's last completed week
+  (refreshed weekly by `tools/weekly_history_update.sh`; MFL has no record of 2003). Career totals
   are a floor for franchises that played in 2003.
 
 ## Envelope
 
 ```json
 { "version": 1, "section": "h2h", "generated_at": "2026-11-19T14:00:00Z",
-  "coverage": { "first_season": 2004, "last_season": 2025 }, "data": { } }
+  "coverage": { "first_season": 2004, "last_season": 2026 }, "data": { } }
 ```
 
 Errors: `{ "version": 1, "error": true, "message": "..." }` with status
