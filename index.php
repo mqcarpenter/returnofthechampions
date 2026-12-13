@@ -30,7 +30,24 @@
 
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 
-if ($uri === '/' || $uri === '' || $uri === '/index.php') {
+// The bare homepage goes to manage/, but only when the query string has
+// nothing WordPress needs. WordPress serves search (/?s=), draft previews
+// (/?p=123&preview=true), shortlinks (/?p=123, /?page_id=), its feeds
+// (/?feed=rss2) and the REST API (/?rest_route=) from "/" too, so any query
+// key other than the ones the manage homepage itself reads (ig_debug) or
+// harmless share-tracking tags falls through to WordPress below.
+function rotc_root_is_manage_home(array $query): bool {
+    foreach (array_keys($query) as $key) {
+        $key = strtolower((string) $key);
+        if ($key === 'ig_debug') continue;
+        if (strncmp($key, 'utm_', 4) === 0) continue;
+        if (in_array($key, ['fbclid', 'gclid', 'igshid', 'mc_cid', 'mc_eid', 'ref', 's_src'], true)) continue;
+        return false;
+    }
+    return true;
+}
+
+if (($uri === '/' || $uri === '' || $uri === '/index.php') && rotc_root_is_manage_home($_GET)) {
     require __DIR__ . '/manage/index.php';
     exit;
 }
