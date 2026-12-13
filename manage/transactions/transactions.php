@@ -63,8 +63,8 @@ if (!$fetchError) {
     $allIds = [];
     foreach ($rows as $t) {
         if (($t['type'] ?? '') === 'TRADE') {
-            foreach (explode(',', $t['franchise1_gave_up'] ?? '') as $id) { if ($id !== '') $allIds[] = $id; }
-            foreach (explode(',', $t['franchise2_gave_up'] ?? '') as $id) { if ($id !== '') $allIds[] = $id; }
+            foreach (explode(',', $t['franchise1_gave_up'] ?? '') as $id) { if ($id !== '' && ctype_digit($id)) $allIds[] = $id; }
+            foreach (explode(',', $t['franchise2_gave_up'] ?? '') as $id) { if ($id !== '' && ctype_digit($id)) $allIds[] = $id; }
         } else {
             $sides = explode('|', (string) ($t['transaction'] ?? ''), 2);
             foreach (explode(',', $sides[0] ?? '') as $id) { if ($id !== '') $allIds[] = $id; }

@@ -54,6 +54,23 @@ function rotc_txn_type_badge(array $t): array {
 }
 
 /**
+ * Human label for a draft-pick token in a TRADE's gave_up list, or null if
+ * the id isn't a pick. MFL uses FP_<franchise>_<year>_<round> for future
+ * picks ("FP_0001_2027_1": franchise 0001's 2027 1st) and DP_<round>_<pick>
+ * (both zero-based) for current-year draft picks ("DP_02_05": 3.06).
+ */
+function rotc_txn_pick_label(string $id, array $franchises): ?string {
+    if (preg_match('/^FP_(\d{4})_(\d{4})_(\d+)$/', $id, $m)) {
+        $owner = $franchises[$m[1]]['name'] ?? ('Franchise ' . $m[1]);
+        return $m[2] . ' round ' . (int) $m[3] . ' pick (' . $owner . ')';
+    }
+    if (preg_match('/^DP_(\d+)_(\d+)$/', $id, $m)) {
+        return 'Draft pick ' . ((int) $m[1] + 1) . '.' . str_pad((string) ((int) $m[2] + 1), 2, '0', STR_PAD_LEFT);
+    }
+    return null;
+}
+
+/**
  * Human-readable Details text for one transaction row. $players must be
  * DETAILS=1 records (not just id/name) if $useHoverCard is true, so the
  * shared hover widget (includes/player-hover.php) has bio/photo to show
@@ -68,7 +85,9 @@ function rotc_txn_type_badge(array $t): array {
  * (default, $compact=false) since that verbosity was a specific request.
  */
 function rotc_txn_details(array $t, array $players, array $franchises, bool $useHoverCard = false, bool $compact = false): string {
-    $nameOf = function ($id) use ($players, $useHoverCard) {
+    $nameOf = function ($id) use ($players, $useHoverCard, $franchises) {
+        $pick = rotc_txn_pick_label((string) $id, $franchises);
+        if ($pick !== null) return htmlspecialchars($pick);
         $pd = $players[$id] ?? null;
         $name = $pd['name'] ?? ('Player #' . $id);
         return $useHoverCard ? rotc_player_hover_span($name, $pd) : htmlspecialchars($name);
@@ -134,8 +153,8 @@ function rotc_fetch_latest_transactions(int $count = 15): array {
     $allIds = [];
     foreach ($rows as $t) {
         if (($t['type'] ?? '') === 'TRADE') {
-            foreach (explode(',', $t['franchise1_gave_up'] ?? '') as $id) { if ($id !== '') $allIds[] = $id; }
-            foreach (explode(',', $t['franchise2_gave_up'] ?? '') as $id) { if ($id !== '') $allIds[] = $id; }
+            foreach (explode(',', $t['franchise1_gave_up'] ?? '') as $id) { if ($id !== '' && ctype_digit($id)) $allIds[] = $id; }
+            foreach (explode(',', $t['franchise2_gave_up'] ?? '') as $id) { if ($id !== '' && ctype_digit($id)) $allIds[] = $id; }
         } else {
             $sides = explode('|', (string) ($t['transaction'] ?? ''), 2);
             foreach (explode(',', $sides[0] ?? '') as $id) { if ($id !== '') $allIds[] = $id; }
