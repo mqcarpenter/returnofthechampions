@@ -698,6 +698,43 @@ a.rotc-nav-inactive:hover{ color:#8a7a6c99 !important; background:none !importan
 /* ---- Head to Head ------------------------------------------- */
 .rotc-h2h-selector{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
 .rotc-h2h-selector select{ padding:9px 10px; border:1px solid var(--line); border-radius:8px; font-size:14px; min-width:180px; }
+.rotc-player-search{ padding:9px 10px; border:1px solid var(--line); border-radius:8px; font-size:14px; min-width:240px; }
+/* Player profile card: the podcast's navy + gold (see .rotc-podp) so the
+   profile reads as its own thing above the search/sort records below. */
+.rotc-player-card{ --pod-navy:#143256; --pod-navy-2:#0E2542; --pod-gold:#F3A916; --pod-sub:#A9B7CC;
+  border-radius:var(--radius); margin:4px 0 22px; overflow:hidden; border:1px solid var(--pod-navy);
+  box-shadow:0 6px 20px rgba(14,37,66,.18); background:var(--card); }
+.rotc-pcard-hero{ display:flex; gap:18px; align-items:center; padding:18px 18px 16px;
+  background:radial-gradient(120% 140% at 0% 0%, #1D4374 0%, var(--pod-navy) 45%, var(--pod-navy-2) 100%);
+  color:#FDFBF7; border-top:3px solid var(--pod-gold); }
+.rotc-pcard-photo{ position:relative; flex:none; width:132px; height:132px; border-radius:50%;
+  background:radial-gradient(circle at 50% 35%, rgba(243,169,22,.35), rgba(255,255,255,.06) 70%);
+  border:3px solid var(--pod-gold); overflow:hidden; box-shadow:0 8px 22px rgba(0,0,0,.35); }
+.rotc-pcard-photo img{ position:absolute; left:50%; bottom:0; transform:translateX(-50%); height:100%; width:auto; }
+.rotc-pcard-pos{ position:absolute; left:50%; bottom:6px; transform:translateX(-50%); background:var(--pod-gold); color:var(--pod-navy-2);
+  font:700 11px "Roboto Condensed",sans-serif; letter-spacing:.06em; padding:2px 9px; border-radius:999px; }
+.rotc-pcard-photo:not(:has(img)) .rotc-pcard-pos{ bottom:auto; top:50%; transform:translate(-50%,-50%); font-size:22px; padding:4px 14px; }
+.rotc-pcard-id{ min-width:0; flex:1; }
+.rotc-pcard-kicker{ font:700 11px "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.12em; color:var(--pod-gold); }
+.rotc-history-panel h3.rotc-pcard-name{ margin:2px 0 4px; font:700 30px/1.05 "Roboto Condensed",sans-serif; color:#FDFBF7; text-transform:uppercase; letter-spacing:.01em; }
+.rotc-pcard-bio{ display:flex; align-items:center; gap:6px; font-size:13px; color:var(--pod-sub); }
+.rotc-pcard-bio .rotc-team-logo{ background:#fff; border-radius:50%; padding:1px; }
+.rotc-pcard-stats{ display:grid; grid-template-columns:repeat(auto-fit,minmax(86px,1fr)); gap:8px; margin-top:14px; }
+.rotc-pcard-stats div{ background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.10); border-radius:10px; padding:8px 10px; }
+.rotc-pcard-stats b{ display:block; font:700 19px/1.1 "Roboto Condensed",sans-serif; color:#FDFBF7; font-variant-numeric:tabular-nums; }
+.rotc-pcard-stats span{ display:block; font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--pod-sub); margin-top:2px; }
+.rotc-pcard-stats .hi{ background:var(--pod-gold); border-color:var(--pod-gold); }
+.rotc-pcard-stats .hi b, .rotc-pcard-stats .hi span{ color:var(--pod-navy-2); }
+.rotc-pcard-stats b{ white-space:nowrap; }
+.rotc-pcard-stats div:first-child{ grid-column:span 2; }
+.rotc-pcard-body{ padding:6px 18px 16px; }
+.rotc-pcard-body .data-table th{ background:#E6ECF4; color:var(--pod-navy); }
+.rotc-pcard-body h3{ color:var(--pod-navy); border-bottom:2px solid var(--pod-gold); padding-bottom:4px; display:inline-block; }
+@media (max-width:560px){ .rotc-pcard-hero{ flex-direction:column; text-align:center; } .rotc-pcard-bio{ justify-content:center; } .rotc-pcard-photo{ width:112px; height:112px; } }
+.rotc-pos-filter{ display:flex; flex-wrap:wrap; gap:6px; margin:22px 0 8px; }
+.rotc-pos-filter button{ font-family:"Roboto Condensed", sans-serif; font-weight:700; text-transform:uppercase; letter-spacing:.04em; font-size:12.5px; color:var(--ink-2); background:transparent; border:1px solid var(--line); border-radius:999px; padding:6px 14px; cursor:pointer; }
+.rotc-pos-filter button:hover{ background:var(--sand); color:var(--ink); }
+.rotc-pos-filter button.active{ background:var(--ink); color:var(--on-ink); border-color:var(--ink); }
 .rotc-h2h-selector-vs{ font-family:"Roboto Condensed", sans-serif; font-weight:700; text-transform:uppercase; color:var(--muted); font-size:13px; }
 
 .rotc-h2h-field-wrap{ margin:0 0 6px; }

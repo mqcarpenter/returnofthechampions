@@ -33,7 +33,7 @@ require_once __DIR__ . '/../includes/rotchist-db.php';
 $db = rotchist_db();
 
 /** Render a simple ranked table. $rows are assoc arrays; $cols is [key => label]. */
-function rotchist_table(array $cols, array $rows, string $emptyMsg = 'No data yet.', ?int $highlightSeason = null): void {
+function rotchist_table(array $cols, array $rows, string $emptyMsg = 'No data yet.', ?int $highlightSeason = null, array $links = []): void {
     if (!$rows) {
         echo '<p>' . htmlspecialchars($emptyMsg) . '</p>';
         return;
@@ -48,6 +48,11 @@ function rotchist_table(array $cols, array $rows, string $emptyMsg = 'No data ye
         echo '<tr class="' . $rowClass . '">';
         foreach ($keys as $j => $key) {
             $val = htmlspecialchars((string) ($row[$key] ?? ''));
+            // $links: column key => row key holding a player id; renders the
+            // cell as a link to that player's lookup on this page.
+            if (isset($links[$key]) && !empty($row[$links[$key]])) {
+                $val = '<a href="?player=' . rawurlencode((string) $row[$links[$key]]) . '#hist-players">' . $val . '</a>';
+            }
             if ($isLatest && $j === 0) {
                 $val = '<span class="rotc-history-crown" title="Set in ' . (int) $highlightSeason . '">👑</span> ' . $val;
             }
@@ -58,6 +63,226 @@ function rotchist_table(array $cols, array $rows, string $emptyMsg = 'No data ye
     echo '</tbody></table></div>';
 }
 
+/** MFL stores players as "Last, First" (defenses as "Bills, Buffalo"); show "First Last". */
+function rotc_player_display(string $name): string {
+    if (strpos($name, ', ') === false) return $name;
+    [$last, $first] = explode(', ', $name, 2);
+    return trim($first . ' ' . $last);
+}
+
+/** Flip player names and build a "2018–2026" span column, in place. */
+function rotc_player_rows(array $rows): array {
+    foreach ($rows as &$r) {
+        if (isset($r['player_name'])) $r['player_name'] = rotc_player_display((string) $r['player_name']);
+        if (isset($r['first_season'], $r['last_season'])) {
+            $r['span'] = $r['first_season'] === $r['last_season'] ? (string) $r['first_season'] : $r['first_season'] . '–' . $r['last_season'];
+        }
+        if (isset($r['is_playoff']) && isset($r['week'])) $r['week'] = $r['week'] . ((int) $r['is_playoff'] ? ' (P)' : '');
+    }
+    return $rows;
+}
+
+// Shared FROM/JOIN for player queries. Team = the franchise's stable identity
+// (current name), so a player's games for a franchise group together across
+// that franchise's renames.
+// Doubleheader weeks: a team plays TWO opponents with one lineup, so
+// rotchist_mfl_player_games holds the same player-week twice (once per
+// game). Player stats must count it once, hence the per-week collapse.
+function rotc_pg_weeks_sql(string $where = ''): string {
+    // $where filters INSIDE the grouping (e.g. one player), so MySQL uses
+    // idx_player instead of collapsing all 22 seasons first.
+    return "(
+    SELECT season, week, MAX(is_playoff) AS is_playoff, franchise_mfl_id, MAX(franchise_id) AS franchise_id,
+           player_id, CASE WHEN SUM(status = 'starter') > 0 THEN 'starter' ELSE 'nonstarter' END AS status, MAX(score) AS score
+    FROM rotchist_mfl_player_games
+    " . ($where !== '' ? "WHERE $where" : '') . "
+    GROUP BY season, week, franchise_mfl_id, player_id
+)";
+}
+define('ROTC_PG_WEEKS', rotc_pg_weeks_sql());
+const ROTC_PG_TEAM = "COALESCE(rf.current_name, mf.franchise_name, 'Unknown')";
+const ROTC_PG_FROM = "
+    FROM " . ROTC_PG_WEEKS . " pg
+    JOIN rotchist_mfl_players p ON p.id = pg.player_id
+    LEFT JOIN rotchist_franchises rf ON rf.id = pg.franchise_id
+    LEFT JOIN rotchist_mfl_franchises mf ON mf.season = pg.season AND mf.mfl_franchise_id = pg.franchise_mfl_id
+";
+
+/**
+ * Every Player Records leaderboard, for all positions and each position.
+ * Starter points only: what a player actually put on the scoreboard.
+ *
+ * Built from ONE de-duplicated aggregate (player x season x team) sliced in
+ * PHP: the doubleheader collapse (ROTC_PG_WEEKS) costs ~1s per query, so
+ * running it once per board per position took a minute cold.
+ */
+function rotc_player_all_boards(PDO $db): array {
+    $t = ROTC_PG_TEAM; $from = ROTC_PG_FROM;
+    $rows = $db->query("
+        SELECT pg.player_id, p.name AS player_name, p.position, pg.season, $t AS fantasy_team,
+               COUNT(*) AS starts, SUM(pg.score) AS points, MAX(pg.score) AS best
+        $from WHERE pg.status = 'starter'
+        GROUP BY pg.player_id, p.name, p.position, pg.season, $t
+    ")->fetchAll();
+
+    $career = []; $withTeam = []; $season = []; $posStarts = [];
+    foreach ($rows as $r) {
+        $pid = (string) $r['player_id']; $yr = (int) $r['season']; $team = (string) $r['fantasy_team'];
+        $pos = (string) ($r['position'] ?? '');
+        $st = (int) $r['starts']; $pts = (float) $r['points']; $best = (float) $r['best'];
+        $base = ['player_id' => $pid, 'player_name' => $r['player_name'], 'position' => $pos];
+        $c = &$career[$pid];
+        if ($c === null) $c = $base + ['first_season' => $yr, 'last_season' => $yr, 'team_set' => [], 'starts' => 0, 'points' => 0.0, 'best' => $best];
+        $c['first_season'] = min($c['first_season'], $yr); $c['last_season'] = max($c['last_season'], $yr);
+        $c['team_set'][$team] = true; $c['starts'] += $st; $c['points'] += $pts; $c['best'] = max($c['best'], $best);
+        unset($c);
+        $w = &$withTeam[$pid . '|' . $team];
+        if ($w === null) $w = $base + ['fantasy_team' => $team, 'first_season' => $yr, 'last_season' => $yr, 'starts' => 0, 'points' => 0.0];
+        $w['first_season'] = min($w['first_season'], $yr); $w['last_season'] = max($w['last_season'], $yr);
+        $w['starts'] += $st; $w['points'] += $pts;
+        unset($w);
+        $sn = &$season[$pid . '|' . $yr];
+        if ($sn === null) $sn = ['season' => $yr] + $base + ['team_set' => [], 'starts' => 0, 'points' => 0.0];
+        $sn['team_set'][$team] = true; $sn['starts'] += $st; $sn['points'] += $pts;
+        unset($sn);
+        if ($pos !== '') $posStarts[$pos] = ($posStarts[$pos] ?? 0) + $st;
+    }
+    $fmt = fn(float $x): string => number_format($x, 2, '.', '');
+    $finish = function (array $r) use ($fmt): array {
+        if (isset($r['team_set'])) {
+            $names = array_keys($r['team_set']); sort($names);
+            if (array_key_exists('season', $r)) $r['fantasy_team'] = implode(' / ', $names); else $r['teams'] = count($names);
+            unset($r['team_set']);
+        }
+        $r['avg'] = $r['starts'] ? $fmt($r['points'] / $r['starts']) : null;
+        $r['points'] = $fmt($r['points']);
+        if (isset($r['best'])) $r['best'] = $fmt($r['best']);
+        return $r;
+    };
+    $top = function (array $list, ?string $pos, callable $cmp, int $n = 25, ?callable $keep = null) use ($finish): array {
+        if ($pos !== null) $list = array_filter($list, fn($r) => $r['position'] === $pos);
+        if ($keep) $list = array_filter($list, $keep);
+        usort($list, $cmp);
+        return rotc_player_rows(array_map($finish, array_slice($list, 0, $n)));
+    };
+    $byPts = fn($a, $b) => $b['points'] <=> $a['points'];
+    $byAvg = fn($a, $b) => ($b['points'] / $b['starts']) <=> ($a['points'] / $a['starts']);
+
+    // Positions with a real body of starts, in roster order (others after).
+    $posOrder = ['QB', 'RB', 'WR', 'TE', 'PK', 'Def'];
+    $positions = array_keys(array_filter($posStarts, fn($n) => $n >= 50));
+    usort($positions, function ($a, $b) use ($posOrder, $posStarts) {
+        $ia = array_search($a, $posOrder, true); $ib = array_search($b, $posOrder, true);
+        if ($ia !== false || $ib !== false) return ($ia === false ? 99 : $ia) <=> ($ib === false ? 99 : $ib);
+        return $posStarts[$b] <=> $posStarts[$a];
+    });
+
+    // Single games: cheap ORDER BY ... LIMIT on the raw table, over-fetched
+    // and de-duplicated here (a doubleheader repeats a player-week at most
+    // twice, so 60 raw rows always hold 25+ distinct ones).
+    $gameSql = "
+        SELECT pg.season, pg.week, pg.is_playoff, pg.franchise_mfl_id, p.id AS player_id, p.name AS player_name, p.position,
+               $t AS fantasy_team, pg.score
+        FROM rotchist_mfl_player_games pg
+        JOIN rotchist_mfl_players p ON p.id = pg.player_id
+        LEFT JOIN rotchist_franchises rf ON rf.id = pg.franchise_id
+        LEFT JOIN rotchist_mfl_franchises mf ON mf.season = pg.season AND mf.mfl_franchise_id = pg.franchise_mfl_id
+        WHERE pg.status = :status %s
+        ORDER BY pg.score DESC LIMIT 60";
+    $games = function (string $status, ?string $pos, int $n) use ($db, $gameSql): array {
+        $st = $db->prepare(sprintf($gameSql, $pos === null ? '' : 'AND p.position = :pos'));
+        $st->execute($pos === null ? ['status' => $status] : ['status' => $status, 'pos' => $pos]);
+        $seen = []; $out = [];
+        foreach ($st->fetchAll() as $r) {
+            $k = $r['season'] . '|' . $r['week'] . '|' . $r['franchise_mfl_id'] . '|' . $r['player_id'];
+            if (isset($seen[$k])) continue;
+            $seen[$k] = true; $out[] = $r;
+            if (count($out) >= $n) break;
+        }
+        return rotc_player_rows($out);
+    };
+
+    $boards = [];
+    foreach (array_merge([null], $positions) as $pos) {
+        $boards[$pos ?? 'ALL'] = [
+            'career'     => $top($career, $pos, $byPts),
+            'career_avg' => $top($career, $pos, $byAvg, 25, fn($r) => $r['starts'] >= 30),
+            'with_team'  => $top($withTeam, $pos, $byPts),
+            'season'     => $top($season, $pos, $byPts),
+            'game'       => $games('starter', $pos, 25),
+            'bench'      => $games('nonstarter', $pos, 15),
+        ];
+    }
+    return ['positions' => $positions, 'boards' => $boards];
+}
+
+/**
+ * One player's ROTC history from their weekly rows (oldest first, one row
+ * per team-week): career line, STINTS (a new row every time the player
+ * changes team, so two separate spells with one franchise stay separate),
+ * seasons, best games. Stints and seasons come back newest first.
+ */
+function rotc_player_profile(array $weeks): array {
+    $fmt = fn(float $x): string => number_format($x, 2, '.', '');
+    $blank = fn(): array => ['weeks' => 0, 'starts' => 0, 'points' => 0.0, 'best' => null, 'bench_points' => 0.0];
+    $add = function (array &$a, array $w): void {
+        $a['weeks']++;
+        if ($w['status'] === 'starter') {
+            $a['starts']++; $a['points'] += (float) $w['score'];
+            $a['best'] = $a['best'] === null ? (float) $w['score'] : max($a['best'], (float) $w['score']);
+        } else {
+            $a['bench_points'] += (float) $w['score'];
+        }
+    };
+    $done = function (array $a) use ($fmt): array {
+        $a['avg'] = $a['starts'] ? $fmt($a['points'] / $a['starts']) : null;
+        $a['points'] = $fmt($a['points']); $a['bench_points'] = $fmt($a['bench_points']);
+        $a['best'] = $a['best'] === null ? null : $fmt($a['best']);
+        return $a;
+    };
+    if (!$weeks) return ['career' => null, 'by_team' => [], 'by_season' => [], 'best_games' => []];
+
+    $career = $blank(); $teams = []; $stints = []; $seasons = []; $cur = null;
+    foreach ($weeks as $w) {
+        $team = (string) $w['fantasy_team']; $yr = (int) $w['season']; $wk = (int) $w['week'];
+        $add($career, $w); $teams[$team] = true;
+        if ($cur === null || $cur['fantasy_team'] !== $team) {
+            if ($cur !== null) $stints[] = $cur;
+            $cur = ['fantasy_team' => $team, 's_yr' => $yr, 's_wk' => $wk] + $blank();
+        }
+        $cur['e_yr'] = $yr; $cur['e_wk'] = $wk;
+        $add($cur, $w);
+        if (!isset($seasons[$yr])) $seasons[$yr] = ['season' => $yr, 'team_list' => []] + $blank();
+        $seasons[$yr]['team_list'][$team] = true;
+        $add($seasons[$yr], $w);
+    }
+    $stints[] = $cur;
+
+    $first = (int) $weeks[0]['season']; $last = (int) end($weeks)['season'];
+    $career = $done($career) + ['first_season' => $first, 'last_season' => $last, 'teams' => count($teams),
+        'span' => $first === $last ? (string) $first : $first . '–' . $last];
+
+    $byTeam = [];
+    foreach (array_reverse($stints) as $x) {
+        $x['span'] = $x['s_yr'] === $x['e_yr']
+            ? $x['s_yr'] . ' · wk ' . $x['s_wk'] . ($x['e_wk'] !== $x['s_wk'] ? '–' . $x['e_wk'] : '')
+            : $x['s_yr'] . ' wk ' . $x['s_wk'] . ' – ' . $x['e_yr'] . ' wk ' . $x['e_wk'];
+        $byTeam[] = $done($x);
+    }
+    $bySeason = [];
+    krsort($seasons);
+    foreach ($seasons as $x) {
+        $x['fantasy_team'] = implode(' / ', array_keys($x['team_list'])); // order joined
+        unset($x['team_list']);
+        $bySeason[] = $done($x);
+    }
+    $starts = array_values(array_filter($weeks, fn($w) => $w['status'] === 'starter'));
+    usort($starts, fn($a, $b) => (float) $b['score'] <=> (float) $a['score']);
+    $best = rotc_player_rows(array_slice($starts, 0, 10));
+
+    return ['career' => $career, 'by_team' => $byTeam, 'by_season' => $bySeason, 'best_games' => $best];
+}
+
 $fetchError = ($db === null);
 $data = [];
 $recentSeason = null;
@@ -65,7 +290,7 @@ $recentSeason = null;
 // Cache the ~20 immutable historical leaderboard queries for 1 hour so the
 // Records Hub doesn't re-scan 22 seasons of UNION ALL tables on every view.
 $rotcHistCacheDir  = sys_get_temp_dir() . '/rotc-mfl-cache';
-$rotcHistCacheFile = $rotcHistCacheDir . '/derived-history-hub-v1.ser';
+$rotcHistCacheFile = $rotcHistCacheDir . '/derived-history-hub-v2.ser';
 $rotcHistCached    = null;
 if (!$fetchError && empty($_GET['refresh']) && is_file($rotcHistCacheFile) && (time() - filemtime($rotcHistCacheFile)) < 3600) {
     $raw = @file_get_contents($rotcHistCacheFile);
@@ -250,29 +475,9 @@ if (!$fetchError && $rotcHistCached !== null) {
     // ------------------------------------------------------------------
     // PLAYER RECORDS
     // ------------------------------------------------------------------
-    $data['top_player_games'] = $db->query("
-        SELECT pg.season, pg.week, p.name AS player_name, p.position, p.nfl_team,
-               COALESCE(rf.current_name, mf.franchise_name, 'Unknown') AS fantasy_team,
-               pg.score, pg.status
-        FROM rotchist_mfl_player_games pg
-        JOIN rotchist_mfl_players p ON p.id = pg.player_id
-        LEFT JOIN rotchist_franchises rf ON rf.id = pg.franchise_id
-        LEFT JOIN rotchist_mfl_franchises mf ON mf.season = pg.season AND mf.mfl_franchise_id = pg.franchise_mfl_id
-        WHERE pg.status = 'starter'
-        ORDER BY pg.score DESC LIMIT 25
-    ")->fetchAll();
-
-    $data['top_player_games_bench'] = $db->query("
-        SELECT pg.season, pg.week, p.name AS player_name, p.position, p.nfl_team,
-               COALESCE(rf.current_name, mf.franchise_name, 'Unknown') AS fantasy_team,
-               pg.score
-        FROM rotchist_mfl_player_games pg
-        JOIN rotchist_mfl_players p ON p.id = pg.player_id
-        LEFT JOIN rotchist_franchises rf ON rf.id = pg.franchise_id
-        LEFT JOIN rotchist_mfl_franchises mf ON mf.season = pg.season AND mf.mfl_franchise_id = pg.franchise_mfl_id
-        WHERE pg.status = 'nonstarter'
-        ORDER BY pg.score DESC LIMIT 15
-    ")->fetchAll();
+    $plAll = rotc_player_all_boards($db);
+    $data['player_positions'] = $plAll['positions'];
+    $data['player_boards']    = $plAll['boards'];
 }
 
 // ------------------------------------------------------------------
@@ -595,6 +800,97 @@ function rotc_h2h_rivalry_table(array $rows, array $namesById, array $mflIdMap, 
     }
     echo '</div>';
 }
+
+// ------------------------------------------------------------------
+// PLAYER LOOKUP -- ?pq=<name search> or ?player=<MFL id>. Not cached:
+// one player's rows are an indexed lookup (idx_player).
+// ------------------------------------------------------------------
+$plQuery   = isset($_GET['pq']) ? trim((string) $_GET['pq']) : '';
+$plId      = isset($_GET['player']) && preg_match('/^\d{1,10}$/', (string) $_GET['player']) ? (string) $_GET['player'] : null;
+$plMatches = [];
+$plPlayer  = null;
+$plError   = false;
+if (!$fetchError) {
+    try {
+        if ($plId === null && $plQuery !== '' && mb_strlen($plQuery) <= 60) {
+            // Every word must appear somewhere in the name, so "josh allen"
+            // matches MFL's "Allen, Josh".
+            $words = array_slice(array_filter(preg_split('/[\s,]+/', $plQuery)), 0, 4);
+            if ($words) {
+                $conds = []; $params = [];
+                foreach (array_values($words) as $i => $w) {
+                    $conds[] = "p.name LIKE :w$i";
+                    $params["w$i"] = '%' . addcslashes($w, '%_\\') . '%';
+                }
+                $st = $db->prepare("
+                    SELECT p.id AS player_id, p.name AS player_name, p.position, p.nfl_team,
+                           COUNT(DISTINCT CASE WHEN pg.status = 'starter' THEN CONCAT(pg.season, '-', pg.week, '-', pg.franchise_mfl_id) END) AS starts,
+                           MIN(pg.season) AS first_season, MAX(pg.season) AS last_season
+                    FROM rotchist_mfl_players p JOIN rotchist_mfl_player_games pg ON pg.player_id = p.id
+                    WHERE " . implode(' AND ', $conds) . "
+                    GROUP BY p.id, p.name, p.position, p.nfl_team
+                    ORDER BY starts DESC LIMIT 25");
+                $st->execute($params);
+                $plMatches = rotc_player_rows($st->fetchAll());
+                // One match, or exactly one whose full name is what was typed
+                // ("josh allen" opens Josh Allen, not the list with Hines-Allen).
+                $exact = array_values(array_filter($plMatches, fn($m) => strcasecmp($m['player_name'], preg_replace('/\s+/', ' ', $plQuery)) === 0));
+                if (count($plMatches) === 1) $exact = $plMatches;
+                if (count($exact) === 1) { $plId = (string) $exact[0]['player_id']; $plMatches = []; }
+            }
+        }
+        if ($plId !== null) {
+            $st = $db->prepare("SELECT id, name, position, nfl_team FROM rotchist_mfl_players WHERE id = :id");
+            $st->execute(['id' => $plId]);
+            $plPlayer = $st->fetch() ?: null;
+        }
+        if ($plPlayer) {
+            // One indexed fetch of this player's weeks (doubleheaders
+            // collapsed), oldest first; everything below is built from it.
+            $t = ROTC_PG_TEAM;
+            $st = $db->prepare("
+                SELECT pg.season, pg.week, pg.is_playoff, $t AS fantasy_team, pg.status, pg.score
+                FROM " . rotc_pg_weeks_sql('player_id = :id') . " pg
+                LEFT JOIN rotchist_franchises rf ON rf.id = pg.franchise_id
+                LEFT JOIN rotchist_mfl_franchises mf ON mf.season = pg.season AND mf.mfl_franchise_id = pg.franchise_mfl_id
+                ORDER BY pg.season, pg.week");
+            $st->execute(['id' => $plId]);
+            $weeks = $st->fetchAll();
+            $plPlayer += rotc_player_profile($weeks);
+
+            // Photo + bio, same source as the hover cards (ESPN headshot via
+            // the espn_id on MFL's DETAILS=1 record). One small PLAYERS=<id>
+            // call for the player's last season (a retiree is only in that
+            // year's player DB), cached a week, never the whole season's DB.
+            $plPlayer['photo'] = null; $plPlayer['bio'] = [];
+            if (defined('MFL_YEAR')) {
+                try {
+                    require_once __DIR__ . '/../includes/mfl-api.php';
+                    require_once __DIR__ . '/../includes/player-hover.php';
+                    $lastYr = $plPlayer['career'] ? min((int) MFL_YEAR, (int) $plPlayer['career']['last_season']) : (int) MFL_YEAR;
+                    $raw = mfl_cached_get_year('players', $lastYr, 604800, ['PLAYERS' => $plId, 'DETAILS' => 1], false);
+                    $pd = null;
+                    foreach (mfl_normalize_list($raw['players']['player'] ?? null) as $p) {
+                        if ((string) ($p['id'] ?? '') === $plId) { $pd = $p; break; }
+                    }
+                    $plPlayer['photo'] = rotc_espn_photo($pd);
+                    $ht = (int) ($pd['height'] ?? 0);
+                    if ($pd) $plPlayer['bio'] = array_values(array_filter([$pd['college'] ?? '', $ht ? intdiv($ht, 12) . "'" . ($ht % 12) . '"' : '', !empty($pd['weight']) ? $pd['weight'] . ' lbs' : '']));
+                } catch (Throwable $e) {
+                    error_log('history player photo: ' . $e->getMessage());
+                }
+            }
+            // Still on a ROTC roster in the latest season played: show the
+            // NFL team. Otherwise MFL's code is stale ("FA" for a retiree).
+            $plPlayer['active'] = $plPlayer['career'] && $recentSeason && (int) $plPlayer['career']['last_season'] >= $recentSeason;
+        }
+    } catch (Throwable $e) {
+        error_log('history player lookup: ' . $e->getMessage());
+        $plMatches = []; $plPlayer = null; $plError = true;
+    }
+}
+$histActivePanel = ($h2hTeamA && $h2hTeamB) ? 'hist-h2h'
+    : (($plQuery !== '' || $plId !== null) ? 'hist-players' : 'hist-single-game');
 ?>
 
 <div class="home-grid">
@@ -606,22 +902,22 @@ function rotc_h2h_rivalry_table(array $rows, array $namesById, array $mflIdMap, 
       </div>
     <?php else: ?>
 
-    <?php $h2hDefaultActive = ($h2hTeamA && $h2hTeamB); ?>
+    <?php $histHidden = fn(string $id): string => $histActivePanel === $id ? '' : ' hidden'; ?>
     <div class="rotc-history-layout">
       <nav class="rotc-history-nav" aria-label="Records categories">
-        <button type="button" class="<?= $h2hDefaultActive ? '' : 'active' ?>" data-target="hist-single-game">Single Game</button>
-        <button type="button" data-target="hist-single-season">Single Season</button>
-        <button type="button" data-target="hist-career">Career</button>
-        <button type="button" data-target="hist-postseason">Postseason</button>
-        <button type="button" data-target="hist-milestones">Milestones</button>
-        <button type="button" class="<?= $h2hDefaultActive ? 'active' : '' ?>" data-target="hist-h2h">Head to Head</button>
-        <button type="button" data-target="hist-players">Player Records</button>
-        <button type="button" data-target="hist-trade-market">Trade Market</button>
+        <button type="button" class="<?= $histActivePanel === 'hist-single-game' ? 'active' : '' ?>" data-target="hist-single-game">Single Game</button>
+        <button type="button" class="<?= $histActivePanel === 'hist-single-season' ? 'active' : '' ?>" data-target="hist-single-season">Single Season</button>
+        <button type="button" class="<?= $histActivePanel === 'hist-career' ? 'active' : '' ?>" data-target="hist-career">Career</button>
+        <button type="button" class="<?= $histActivePanel === 'hist-postseason' ? 'active' : '' ?>" data-target="hist-postseason">Postseason</button>
+        <button type="button" class="<?= $histActivePanel === 'hist-milestones' ? 'active' : '' ?>" data-target="hist-milestones">Milestones</button>
+        <button type="button" class="<?= $histActivePanel === 'hist-h2h' ? 'active' : '' ?>" data-target="hist-h2h">Head to Head</button>
+        <button type="button" class="<?= $histActivePanel === 'hist-players' ? 'active' : '' ?>" data-target="hist-players">Player Records</button>
+        <button type="button" class="<?= $histActivePanel === 'hist-trade-market' ? 'active' : '' ?>" data-target="hist-trade-market">Trade Market</button>
       </nav>
 
       <div class="rotc-history-content">
 
-        <div class="card rotc-history-panel" id="hist-single-game"<?= $h2hDefaultActive ? ' hidden' : '' ?>>
+        <div class="card rotc-history-panel" id="hist-single-game"<?= $histHidden('hist-single-game') ?>>
           <h3>Most Points Scored</h3>
           <?php rotchist_table(['season' => 'Season', 'week' => 'Week', 'team_name' => 'Team', 'score' => 'Score'], $data['most_points'], 'No data yet.', $recentSeason); ?>
           <h3>Fewest Points Scored</h3>
@@ -638,14 +934,14 @@ function rotc_h2h_rivalry_table(array $rows, array $namesById, array $mflIdMap, 
           <?php rotchist_table(['season' => 'Season', 'week' => 'Week', 'team1' => 'Team', 'score1' => 'Score', 'team2' => 'Team', 'score2' => 'Score', 'margin' => 'Margin'], $data['closest_games'], 'No data yet.', $recentSeason); ?>
         </div>
 
-        <div class="card rotc-history-panel" id="hist-single-season" hidden>
+        <div class="card rotc-history-panel" id="hist-single-season"<?= $histHidden('hist-single-season') ?>>
           <h3>Most Wins in a Season</h3>
           <?php rotchist_table(['season' => 'Season', 'team_name' => 'Team', 'wins' => 'Wins', 'points' => 'Points'], $data['season_wins'], 'No data yet.', $recentSeason); ?>
           <h3>Most Points in a Season</h3>
           <?php rotchist_table(['season' => 'Season', 'team_name' => 'Team', 'points' => 'Points'], $data['season_points'], 'No data yet.', $recentSeason); ?>
         </div>
 
-        <div class="card rotc-history-panel" id="hist-career" hidden>
+        <div class="card rotc-history-panel" id="hist-career"<?= $histHidden('hist-career') ?>>
           <p style="margin-top:0;color:var(--muted);font-size:13px;">Covers 2004&ndash;present — MFL has no record of this league's 2003 season.</p>
           <h3>Wins</h3>
           <?php rotchist_table(['team_name' => 'Team', 'wins' => 'Wins', 'losses' => 'Losses', 'points' => 'Points'], $data['career_wins'], 'No data yet.', $recentSeason); ?>
@@ -653,26 +949,109 @@ function rotc_h2h_rivalry_table(array $rows, array $namesById, array $mflIdMap, 
           <?php rotchist_table(['team_name' => 'Team', 'points' => 'Points'], $data['career_points'], 'No data yet.', $recentSeason); ?>
         </div>
 
-        <div class="card rotc-history-panel" id="hist-postseason" hidden>
+        <div class="card rotc-history-panel" id="hist-postseason"<?= $histHidden('hist-postseason') ?>>
           <h3>Playoff Wins</h3>
           <?php rotchist_table(['team_name' => 'Team', 'wins' => 'Wins', 'losses' => 'Losses'], $data['playoff_wins'], 'No data yet.', $recentSeason); ?>
           <h3>Top Playoff Game Scores</h3>
           <?php rotchist_table(['season' => 'Season', 'week' => 'Week', 'team_name' => 'Team', 'score' => 'Score'], $data['playoff_top_games'], 'No data yet.', $recentSeason); ?>
         </div>
 
-        <div class="card rotc-history-panel" id="hist-milestones" hidden>
+        <div class="card rotc-history-panel" id="hist-milestones"<?= $histHidden('hist-milestones') ?>>
           <h3>200+ Point Games</h3>
           <?php rotchist_table(['season' => 'Season', 'week' => 'Week', 'team_name' => 'Team', 'score' => 'Score'], $data['double_century'], 'No 200-point games yet.', $recentSeason); ?>
         </div>
 
-        <div class="card rotc-history-panel" id="hist-players" hidden>
-          <h3>Top Individual Scores — Starters</h3>
-          <?php rotchist_table(['season' => 'Season', 'week' => 'Week', 'player_name' => 'Player', 'position' => 'Pos', 'nfl_team' => 'NFL', 'fantasy_team' => 'Fantasy Team', 'score' => 'Score'], $data['top_player_games'], 'No data yet.', $recentSeason); ?>
-          <h3>Top Individual Scores — Bench</h3>
-          <?php rotchist_table(['season' => 'Season', 'week' => 'Week', 'player_name' => 'Player', 'position' => 'Pos', 'nfl_team' => 'NFL', 'fantasy_team' => 'Fantasy Team', 'score' => 'Score'], $data['top_player_games_bench'], 'No data yet.', $recentSeason); ?>
+        <div class="card rotc-history-panel" id="hist-players"<?= $histHidden('hist-players') ?>>
+          <h3>Player Lookup</h3>
+          <form method="get" action="#hist-players" class="rotc-h2h-selector">
+            <input type="search" name="pq" value="<?= htmlspecialchars($plQuery) ?>" placeholder="Player name, e.g. Josh Allen" aria-label="Player name" class="rotc-player-search">
+            <button type="submit" class="rotc-btn rotc-btn-small">Look up</button>
+          </form>
+          <?php if ($plError): ?>
+            <p>Player lookup is temporarily unavailable. Please try again shortly.</p>
+          <?php elseif ($plQuery !== '' && !$plPlayer && !$plMatches): ?>
+            <p>No player matching &ldquo;<?= htmlspecialchars($plQuery) ?>&rdquo; has played for an ROTC team.</p>
+          <?php elseif ($plMatches): ?>
+            <p style="margin-bottom:6px;">Several players match &mdash; pick one:</p>
+            <?php rotchist_table(['player_name' => 'Player', 'position' => 'Pos', 'nfl_team' => 'NFL', 'span' => 'Seasons', 'starts' => 'Starts'], $plMatches, '', null, ['player_name' => 'player_id']); ?>
+          <?php elseif ($plId !== null && !$plPlayer): ?>
+            <p>That player isn't in the league history.</p>
+          <?php elseif ($plPlayer): $c = $plPlayer['career']; ?>
+            <div class="rotc-player-card">
+              <div class="rotc-pcard-hero">
+                <div class="rotc-pcard-photo">
+                  <?php if (!empty($plPlayer['photo'])): ?>
+                    <img src="<?= htmlspecialchars($plPlayer['photo']) ?>" alt="" loading="lazy" onerror="this.remove()">
+                  <?php endif; ?>
+                  <span class="rotc-pcard-pos"><?= htmlspecialchars($plPlayer['position'] === 'PK' ? 'K' : (string) $plPlayer['position']) ?></span>
+                </div>
+                <div class="rotc-pcard-id">
+                  <div class="rotc-pcard-kicker">ROTC Player Profile</div>
+                  <h3 class="rotc-pcard-name"><?= htmlspecialchars(rotc_player_display((string) $plPlayer['name'])) ?></h3>
+                  <div class="rotc-pcard-bio">
+                    <?php $plActive = !empty($plPlayer['active']); if ($plActive && function_exists('rotc_team_logo_img')) echo rotc_team_logo_img($plPlayer['nfl_team'] ?: null, 18); ?>
+                    <?= htmlspecialchars(implode(' · ', array_filter(array_merge([$plActive ? (string) $plPlayer['nfl_team'] : ''], $plPlayer['bio'] ?? [])))) ?>
+                  </div>
+                  <?php if ($c): ?>
+                    <div class="rotc-pcard-stats">
+                      <div><b><?= htmlspecialchars($c['span']) ?></b><span>Seasons</span></div>
+                      <div><b><?= (int) $c['teams'] ?></b><span>ROTC Teams</span></div>
+                      <div><b><?= (int) $c['starts'] ?></b><span>Starts</span></div>
+                      <div class="hi"><b><?= htmlspecialchars(number_format((float) $c['points'], 1)) ?></b><span>Points</span></div>
+                      <div><b><?= $c['avg'] !== null ? htmlspecialchars(number_format((float) $c['avg'], 1)) : '–' ?></b><span>Per Start</span></div>
+                      <div><b><?= $c['best'] !== null ? htmlspecialchars(number_format((float) $c['best'], 1)) : '–' ?></b><span>Best Game</span></div>
+                      <div><b><?= (int) $c['weeks'] - (int) $c['starts'] ?></b><span>Bench Wks (<?= htmlspecialchars(number_format((float) $c['bench_points'], 1)) ?> pts)</span></div>
+                    </div>
+                  <?php endif; ?>
+                </div>
+              </div>
+              <div class="rotc-pcard-body">
+              <?php if (!$c): ?>
+                <p style="margin:0;">No ROTC games on record.</p>
+              <?php else: ?>
+                <?php $plCols = ['weeks' => 'Rostered', 'starts' => 'Starts', 'points' => 'Points', 'avg' => 'Avg', 'best' => 'Best', 'bench_points' => 'Bench Pts']; ?>
+                <h3>By Fantasy Team</h3>
+                <?php rotchist_table(['fantasy_team' => 'Team', 'span' => 'Stint'] + $plCols, $plPlayer['by_team']); ?>
+                <h3>By Season</h3>
+                <?php rotchist_table(['season' => 'Season', 'fantasy_team' => 'Team'] + $plCols, $plPlayer['by_season'], 'No data yet.', $recentSeason); ?>
+                <h3>Best Games</h3>
+                <?php rotchist_table(['season' => 'Season', 'week' => 'Week', 'fantasy_team' => 'Team', 'score' => 'Score'], $plPlayer['best_games'], 'No starts yet.', $recentSeason); ?>
+              <?php endif; ?>
+              </div>
+            </div>
+          <?php endif; ?>
+
+          <?php $plBoards = $data['player_boards'] ?? []; $plPositions = $data['player_positions'] ?? []; ?>
+          <div class="rotc-pos-filter" role="group" aria-label="Filter by position">
+            <button type="button" class="active" data-pos="ALL">All</button>
+            <?php foreach ($plPositions as $pos): ?>
+              <button type="button" data-pos="<?= htmlspecialchars($pos) ?>"><?= htmlspecialchars($pos === 'PK' ? 'K' : ($pos === 'Def' ? 'DEF' : $pos)) ?></button>
+            <?php endforeach; ?>
+          </div>
+          <p style="color:var(--muted);font-size:13px;margin-top:0;">Points are starter points only (what counted on the scoreboard), regular season and playoffs, 2004&ndash;present. Click a player to see their full ROTC history. (P) = playoff game.</p>
+          <?php
+          $plLink = ['player_name' => 'player_id'];
+          foreach ($plBoards as $pos => $b):
+              $showPos = $pos === 'ALL';
+          ?>
+            <div class="rotc-pos-block" data-pos="<?= htmlspecialchars($pos) ?>"<?= $pos === 'ALL' ? '' : ' hidden' ?>>
+              <h3>Career Points</h3>
+              <?php rotchist_table(['player_name' => 'Player'] + ($showPos ? ['position' => 'Pos'] : []) + ['span' => 'Seasons', 'teams' => 'ROTC Teams', 'starts' => 'Starts', 'points' => 'Points', 'avg' => 'Avg', 'best' => 'Best'], $b['career'], 'No data yet.', null, $plLink); ?>
+              <h3>Best Career Average (min. 30 starts)</h3>
+              <?php rotchist_table(['player_name' => 'Player'] + ($showPos ? ['position' => 'Pos'] : []) + ['span' => 'Seasons', 'starts' => 'Starts', 'points' => 'Points', 'avg' => 'Avg'], $b['career_avg'], 'No data yet.', null, $plLink); ?>
+              <h3>Most Points for One Team</h3>
+              <?php rotchist_table(['player_name' => 'Player'] + ($showPos ? ['position' => 'Pos'] : []) + ['fantasy_team' => 'Fantasy Team', 'span' => 'Seasons', 'starts' => 'Starts', 'points' => 'Points', 'avg' => 'Avg'], $b['with_team'], 'No data yet.', null, $plLink); ?>
+              <h3>Best Single Season</h3>
+              <?php rotchist_table(['season' => 'Season', 'player_name' => 'Player'] + ($showPos ? ['position' => 'Pos'] : []) + ['fantasy_team' => 'Fantasy Team', 'starts' => 'Starts', 'points' => 'Points', 'avg' => 'Avg'], $b['season'], 'No data yet.', $recentSeason, $plLink); ?>
+              <h3>Top Individual Games &mdash; Starters</h3>
+              <?php rotchist_table(['season' => 'Season', 'week' => 'Week', 'player_name' => 'Player'] + ($showPos ? ['position' => 'Pos'] : []) + ['fantasy_team' => 'Fantasy Team', 'score' => 'Score'], $b['game'], 'No data yet.', $recentSeason, $plLink); ?>
+              <h3>Top Individual Games &mdash; Bench</h3>
+              <?php rotchist_table(['season' => 'Season', 'week' => 'Week', 'player_name' => 'Player'] + ($showPos ? ['position' => 'Pos'] : []) + ['fantasy_team' => 'Fantasy Team', 'score' => 'Score'], $b['bench'], 'No data yet.', $recentSeason, $plLink); ?>
+            </div>
+          <?php endforeach; ?>
         </div>
 
-        <div class="card rotc-history-panel" id="hist-h2h"<?= $h2hDefaultActive ? '' : ' hidden' ?>>
+        <div class="card rotc-history-panel" id="hist-h2h"<?= $histHidden('hist-h2h') ?>>
           <?php if ($h2hThisWeek): ?>
             <h3>Week <?= (int) $h2hThisWeekNum ?> Matchups &mdash; All-Time Series</h3>
             <div class="rotc-h2h-rivalry-list">
@@ -703,7 +1082,7 @@ function rotc_h2h_rivalry_table(array $rows, array $namesById, array $mflIdMap, 
           <?php endif; ?>
 
           <h3>Compare Two Franchises</h3>
-          <form method="get" class="rotc-h2h-selector">
+          <form method="get" action="#hist-h2h" class="rotc-h2h-selector">
             <select name="teamA">
               <option value="">-- choose a team --</option>
               <?php foreach ($h2hFranchiseList as $f): ?>
@@ -760,7 +1139,7 @@ function rotc_h2h_rivalry_table(array $rows, array $namesById, array $mflIdMap, 
           <?php rotc_h2h_rivalry_table($h2hClosestRivalries, $h2hNamesById, $h2hMflIdByFranchise, 'avg margin', 'avg_margin', ' pts'); ?>
         </div>
 
-        <div class="card rotc-history-panel" id="hist-trade-market" hidden>
+        <div class="card rotc-history-panel" id="hist-trade-market"<?= $histHidden('hist-trade-market') ?>>
           <?php
           // Trade offers live in their own table, populated by a scrape of
           // MFL's commissioner-only report rather than by rotchist_mfl_ingest
@@ -803,6 +1182,20 @@ function rotc_h2h_rivalry_table(array $rows, array $namesById, array $mflIdMap, 
           document.querySelectorAll('.rotc-history-panel').forEach(function (p) { p.hidden = true; });
           btn.classList.add('active');
           document.getElementById(btn.dataset.target).hidden = false;
+          // Keep the URL's #tab in step, so a form submit or reload from
+          // this tab comes back to it instead of an older #tab.
+          if (window.history && history.replaceState) history.replaceState(null, '', '#' + btn.dataset.target);
+        });
+      });
+      // Deep links like #hist-players open that tab. Compared as plain
+      // strings: the hash is user-controlled, never build a selector from it.
+      var hashTarget = location.hash.slice(1);
+      buttons.forEach(function (b) { if (hashTarget && b.dataset.target === hashTarget) b.click(); });
+      var posButtons = document.querySelectorAll('.rotc-pos-filter button');
+      posButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          posButtons.forEach(function (b) { b.classList.toggle('active', b === btn); });
+          document.querySelectorAll('.rotc-pos-block').forEach(function (blk) { blk.hidden = blk.dataset.pos !== btn.dataset.pos; });
         });
       });
     })();

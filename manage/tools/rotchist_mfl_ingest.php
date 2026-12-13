@@ -132,7 +132,8 @@ function rh_try_exec(PDO $pdo, string $sql, array $params = []): void {
 // ---------------------------------------------------------------------------
 function rh_mfl(int $year, string $type, array $params = []): array {
     $url = "https://api.myfantasyleague.com/$year/export?" . http_build_query(array_merge(['TYPE' => $type, 'JSON' => 1], $params));
-    for ($attempt = 1; $attempt <= 3; $attempt++) {
+    $max = 5;
+    for ($attempt = 1; $attempt <= $max; $attempt++) {
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
@@ -151,7 +152,8 @@ function rh_mfl(int $year, string $type, array $params = []): array {
             if (is_array($data) && !isset($data['error'])) return $data;
             $err = is_array($data) ? ('MFL error: ' . json_encode($data['error'])) : 'not JSON';
         }
-        if ($attempt < 3) sleep(2 * $attempt);
+        // 429 = MFL rate limit: back off for real (15s, 30s, ...), not a blip retry.
+        if ($attempt < $max) sleep($status === 429 ? 15 * $attempt : 2 * $attempt);
     }
     throw new RuntimeException("MFL $type $year failed (status=$status): $err");
 }

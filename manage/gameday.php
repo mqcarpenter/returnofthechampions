@@ -41,12 +41,15 @@ $week = null;
 $franchises = [];
 $matchups = [];
 $games = [];
+$h2hByPair = []; // all-time series per matchup, keyed "awayMfl|homeMfl"
 
 if (!$fetchError) {
     require_once $configPath;
     require_once __DIR__ . '/includes/mfl-api.php';
     require_once __DIR__ . '/includes/helmets.php';
     require_once __DIR__ . '/includes/player-hover.php'; // rotc_team_logo_img()
+    require_once __DIR__ . '/includes/rotchist-db.php';
+    require_once __DIR__ . '/includes/h2h-series.php';
 
     $franchises = mfl_franchises();
 
@@ -59,6 +62,26 @@ if (!$fetchError) {
     $nflRaw = mfl_cached_get('nflSchedule', 60, [], false);
     $games = mfl_normalize_list($nflRaw['nflSchedule']['matchup'] ?? null);
     if ($week === null) $week = $nflRaw['nflSchedule']['week'] ?? null;
+
+    // All-time series for each league matchup. Purely additive: any failure
+    // (no rotchist DB configured, query error) leaves $h2hByPair empty and
+    // the matchups render exactly as before.
+    try {
+        $h2hPairs = [];
+        foreach ($matchups as $m) {
+            $sides = mfl_normalize_list($m['franchise'] ?? null);
+            $awayMfl = null; $homeMfl = null;
+            foreach ($sides as $t) { if (($t['isHome'] ?? '0') === '1') $homeMfl = (string) ($t['id'] ?? ''); else $awayMfl = (string) ($t['id'] ?? ''); }
+            if ($awayMfl && $homeMfl) $h2hPairs[] = [$awayMfl, $homeMfl];
+        }
+        $h2hDb = $h2hPairs ? rotchist_db() : null;
+        // Exclude the week on screen: once the weekly import has loaded it,
+        // it would otherwise count in the series and show as "last met".
+        if ($h2hDb) $h2hByPair = rotc_h2h_series($h2hDb, (int) MFL_YEAR, $h2hPairs, $week !== null ? (int) $week : null);
+    } catch (Throwable $e) {
+        error_log('gameday h2h: ' . $e->getMessage());
+        $h2hByPair = [];
+    }
 }
 
 const ROTC_NFL_TEAM_ABBR_DISPLAY = [
@@ -107,19 +130,23 @@ function rotc_gd_live_status(array $f): string {
                   $awayId = $away['id'] ?? ''; $homeId = $home['id'] ?? '';
                   $awayHelmet = $awayId ? rotc_helmet_src($awayId, 'left') : null;
                   $homeHelmet = $homeId ? rotc_helmet_src($homeId, 'right') : null;
+                  $h2h = $h2hByPair[$awayId . '|' . $homeId] ?? null;
                 ?>
                   <div style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;">
                     <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                       <?php if ($awayHelmet): ?><img src="<?= htmlspecialchars($awayHelmet) ?>" alt="" width="24" height="24" style="border-radius:50%;flex:0 0 auto;<?= rotc_helmet_flip($awayId, 'left') ? 'transform:scaleX(-1);' : '' ?>"><?php endif; ?>
-                      <span style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><?= htmlspecialchars($franchises[$awayId]['abbrev'] ?? $awayId) ?></span>
+                      <span style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><?= htmlspecialchars($franchises[$awayId]['abbrev'] ?? $awayId) ?><?php if (!empty($h2h['a_rec'])): ?> <span style="color:var(--muted);font-size:11px;">(<?= htmlspecialchars($h2h['a_rec']) ?>)</span><?php endif; ?></span>
                       <strong style="margin-left:auto;font-family:'Roboto Condensed',sans-serif;"><?= htmlspecialchars($away['score'] ?? '0.00') ?></strong>
                     </div>
                     <div style="font-size:10px;color:var(--muted);letter-spacing:.04em;white-space:nowrap;"><?= rotc_gd_live_status($away) === 'LIVE' || rotc_gd_live_status($home) === 'LIVE' ? 'LIVE' : (rotc_gd_live_status($away) === 'FINAL' && rotc_gd_live_status($home) === 'FINAL' ? 'FINAL' : 'UPCOMING') ?></div>
                     <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                       <strong style="margin-right:auto;font-family:'Roboto Condensed',sans-serif;"><?= htmlspecialchars($home['score'] ?? '0.00') ?></strong>
-                      <span style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><?= htmlspecialchars($franchises[$homeId]['abbrev'] ?? $homeId) ?></span>
+                      <span style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><?= htmlspecialchars($franchises[$homeId]['abbrev'] ?? $homeId) ?><?php if (!empty($h2h['b_rec'])): ?> <span style="color:var(--muted);font-size:11px;">(<?= htmlspecialchars($h2h['b_rec']) ?>)</span><?php endif; ?></span>
                       <?php if ($homeHelmet): ?><img src="<?= htmlspecialchars($homeHelmet) ?>" alt="" width="24" height="24" style="border-radius:50%;flex:0 0 auto;<?= rotc_helmet_flip($homeId, 'right') ? 'transform:scaleX(-1);' : '' ?>"><?php endif; ?>
                     </div>
+                    <?php if ($h2h): ?>
+                      <a href="<?= htmlspecialchars($base . '/history/?teamA=' . $h2h['a_id'] . '&teamB=' . $h2h['b_id'] . '#hist-h2h') ?>" title="All-time head-to-head" style="grid-column:1 / -1;display:block;font-size:12px;line-height:1.35;color:var(--muted);border-top:1px dashed var(--line);padding-top:6px;text-align:center;">All-time: <?= htmlspecialchars(rotc_h2h_series_text($h2h)) ?></a>
+                    <?php endif; ?>
                   </div>
                 <?php endforeach; ?>
               </div>
