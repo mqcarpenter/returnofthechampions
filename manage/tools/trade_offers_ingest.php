@@ -23,6 +23,10 @@
  * updates in place rather than duplicating.
  */
 
+// CLI only. This folder is also blocked in manage/.htaccess; this guard keeps
+// the script from running over HTTP even if that rule is ever lost.
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
 $root = dirname(__DIR__);
 $configPath = getenv('ROTC_CONFIG_PATH') ?: ($root . '/config.php');
 if (file_exists($configPath)) require_once $configPath;

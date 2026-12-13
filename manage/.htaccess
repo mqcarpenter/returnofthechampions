@@ -24,6 +24,10 @@ DirectoryIndex index.php index.html
 
 RewriteEngine On
 RewriteRule ^(templates|includes)/ - [F,L]
+# CLI tools, the raw data/SQL they work from, and internal docs are never
+# meant to be fetched over HTTP: data/trade_offers.json is the commissioner-only
+# MFL trade-offers report, and tools/*.php print config paths and DB details.
+RewriteRule ^(tools|data|sql|docs)/ - [F,L]
 
 # Clean URLs, foldered by nav section: /transactions/rosters ->
 # transactions/rosters.php, /scores/standings -> scores/standings.php,

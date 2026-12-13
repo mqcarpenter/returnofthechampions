@@ -18,6 +18,10 @@
  *   4. franchise names resolve to real team names
  */
 
+// CLI only. This folder is also blocked in manage/.htaccess; this guard keeps
+// the script from running over HTTP even if that rule is ever lost.
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
 error_reporting(E_ALL);
 ini_set('display_errors', '1');
 
