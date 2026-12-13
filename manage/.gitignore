@@ -6,3 +6,6 @@ config.php
 # ~28MB of derived data -- re-fetchable, and it carries a logged-in
 # commissioner view of the league, so it stays out of the repo.
 data/cache/
+
+# Python bytecode from tools/*.py
+__pycache__/

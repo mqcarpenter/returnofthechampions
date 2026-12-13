@@ -10,6 +10,7 @@
  *
  *   php tools/trade_offers_ingest.php            # insert/update
  *   php tools/trade_offers_ingest.php --dry-run  # parse and report only
+ *   php tools/trade_offers_ingest.php --json=PATH  # load another file (weekly cron)
  *
  * Uses WRITE credentials, deliberately separate from the SELECT-only user
  * the site itself uses (see includes/rotchist-db.php). Add to config.php:
@@ -28,8 +29,14 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 $root = dirname(__DIR__);
-$configPath = getenv('ROTC_CONFIG_PATH') ?: ($root . '/config.php');
-if (file_exists($configPath)) require_once $configPath;
+// The host keeps config.php beside the docroot: two levels above manage/.
+$configPath = getenv('ROTC_CONFIG_PATH') ?: null;
+if (!$configPath) {
+    foreach ([dirname($root, 2), dirname($root), $root] as $dir) {
+        if (file_exists($dir . '/config.php')) { $configPath = $dir . '/config.php'; break; }
+    }
+}
+if ($configPath && file_exists($configPath)) require_once $configPath;
 
 $dryRun = in_array('--dry-run', $argv, true);
 
@@ -43,14 +50,21 @@ error_reporting(E_ALL);
 ini_set('display_errors', '1');
 
 $jsonPath = $root . '/data/trade_offers.json';
+foreach ($argv as $a) {
+    if (strpos($a, '--json=') === 0) $jsonPath = substr($a, 7);
+}
 if (!file_exists($jsonPath)) {
     fwrite(STDERR, "missing $jsonPath -- run tools/trade_offers_backfill.py first\n");
     exit(1);
 }
 $data = json_decode(file_get_contents($jsonPath), true);
-if (!is_array($data) || empty($data['rows'])) {
-    fwrite(STDERR, "no rows in $jsonPath\n");
+if (!is_array($data) || !isset($data['rows']) || !is_array($data['rows'])) {
+    fwrite(STDERR, "no rows array in $jsonPath\n");
     exit(1);
+}
+if ($data['rows'] === []) {
+    echo "no trade offers yet in $jsonPath; nothing to load\n";
+    exit(0);
 }
 
 // MFL's report labels -> our compact status values.

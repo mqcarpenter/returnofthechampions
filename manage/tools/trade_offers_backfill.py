@@ -22,8 +22,17 @@ Two gotchas this encodes, both confirmed live:
 
 Cookie comes from ~/.mfl_commish_cookie (or $MFL_COMMISH_COOKIE), never from
 a literal in this file, so the value stays out of the repo and out of git.
+
+Weekly mode (tools/weekly_history_update.sh runs this from cron on the host):
+  --season=YEAR   fetch only that season, always fresh (ignores cached HTML);
+                  other seasons already in --out are kept as they are
+  --out=PATH      JSON to write/merge into (default ~/rotc26/data/trade_offers.json)
+  --cache=DIR     raw-HTML cache dir (default ~/rotc26/data/cache)
+On the host, point --out/--cache OUTSIDE the git checkout: manage/data/
+trade_offers.json is tracked, and changing it there would block git pull.
 """
 
+import argparse
 import json
 import os
 import re
@@ -98,11 +107,14 @@ def init_jar(ck: str) -> None:
     # therefore does traverse http for those seasons -- acceptable for a
     # one-off backfill of a fantasy league, and the reason to log out of
     # MFL afterwards so this session token stops being valid.
-    JAR.write_text(
-        "# Netscape HTTP Cookie File\n"
-        f".myfantasyleague.com\tTRUE\t/\tFALSE\t2147483647\t"
-        f"{name.strip()}\t{value.strip()}\n"
-    )
+    # Created 0600 from the start: it holds the commissioner session.
+    fd = os.open(JAR, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(
+            "# Netscape HTTP Cookie File\n"
+            f".myfantasyleague.com\tTRUE\t/\tFALSE\t2147483647\t"
+            f"{name.strip()}\t{value.strip()}\n"
+        )
     JAR.chmod(0o600)
 
 
@@ -216,7 +228,9 @@ def parse(page: str, year: int) -> dict:
     target = None
     for t in doc.find_all("table"):
         rows = t.kids("tr")
-        if len(rows) > 5 and "FRANCHISE" in rows[0].text.upper():
+        # >= 2 (header + one offer) so a season's first few offers count.
+        # The header test is what identifies the report table.
+        if len(rows) >= 2 and "FRANCHISE" in rows[0].text.upper():
             target = rows
             break
     if not target:
@@ -302,6 +316,23 @@ def aggregate(rows: list) -> dict:
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--season", type=int)
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--cache", type=Path)
+    ap.add_argument("--refresh", action="store_true")
+    args = ap.parse_args()
+    global OUT, CACHE
+    if args.out:
+        OUT = args.out.expanduser()
+    if args.cache:
+        CACHE = args.cache.expanduser()
+    if args.season:
+        # 67102 has been this league's id every year since 2017.
+        todo = {args.season: SEASONS.get(args.season, "67102")}
+    else:
+        todo = SEASONS
+
     init_jar(cookie())
 
     # Merge onto whatever is already stored rather than starting empty: a
@@ -313,9 +344,9 @@ def main():
         for r in prev.get("rows", []):
             rows_by_season.setdefault(r["season"], []).append(r)
     failures = []
-    for year, league in sorted(SEASONS.items()):
+    for year, league in sorted(todo.items()):
         try:
-            page = fetch(year, league, refresh="--refresh" in sys.argv)
+            page = fetch(year, league, refresh=args.refresh or bool(args.season))
             parsed = parse(page, year)
         except RuntimeError as e:
             # Keep going: one bad season shouldn't discard the rest of a
@@ -350,6 +381,7 @@ def main():
     print(f"\nwrote {OUT}  ({len(all_rows)} rows)")
     if failures:
         print(f"FAILED seasons: {failures}")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
