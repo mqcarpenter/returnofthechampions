@@ -389,9 +389,16 @@ function rh_ingest_players(?PDO $pdo, array $ids, bool $all): int {
     if (!$pdo) return count($ids);
     $players = [];
     if ($all) {
-        $players = rh_list(rh_mfl((int) MFL_YEAR, 'players', ['DETAILS' => 1])['players']['player'] ?? null);
-        // The full list holds only active players; look up the rest (retired) by id.
-        foreach ($players as $p) unset($ids[(string) ($p['id'] ?? '')]);
+        // The current full list only covers players on a ROTC roster THIS
+        // season. Everyone else is looked up in the last season they played
+        // here: that keeps their playing position. (MFL relabels players who
+        // became NFL head coaches as "Coach" -- DeMeco Ryans, Mike Vrabel --
+        // and retired players are missing from later lists entirely.)
+        $current = rh_list(rh_mfl((int) MFL_YEAR, 'players', ['DETAILS' => 1])['players']['player'] ?? null);
+        foreach ($current as $p) {
+            $pid = (string) ($p['id'] ?? '');
+            if (isset($ids[$pid]) && (int) $ids[$pid] >= (int) MFL_YEAR) { $players[] = $p; unset($ids[$pid]); }
+        }
     }
     $byYear = [];
     foreach ($ids as $pid => $yr) $byYear[(int) $yr][] = (string) $pid;

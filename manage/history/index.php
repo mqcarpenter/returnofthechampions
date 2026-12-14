@@ -810,17 +810,29 @@ $plId      = isset($_GET['player']) && preg_match('/^\d{1,10}$/', (string) $_GET
 $plMatches = [];
 $plPlayer  = null;
 $plError   = false;
+$plFuzzy   = false;
 if (!$fetchError) {
     try {
         if ($plId === null && $plQuery !== '' && mb_strlen($plQuery) <= 60) {
             // Every word must appear somewhere in the name, so "josh allen"
             // matches MFL's "Allen, Josh".
             $words = array_slice(array_filter(preg_split('/[\s,]+/', $plQuery)), 0, 4);
-            if ($words) {
+            // No exact hit? Retry where a word may also SOUND like the first
+            // or last name (SOUNDEX), so "demarius thomas" finds Demaryius.
+            foreach ([false, true] as $fuzzy) {
+                if (!$words || $plMatches) break;
                 $conds = []; $params = [];
                 foreach (array_values($words) as $i => $w) {
-                    $conds[] = "p.name LIKE :w$i";
+                    $like = "p.name LIKE :w$i";
                     $params["w$i"] = '%' . addcslashes($w, '%_\\') . '%';
+                    // Only for name-like words: a code ending "000" (e.g. "zzzz",
+                    // "aaa") would sound like half the league.
+                    if ($fuzzy && mb_strlen($w) >= 3 && substr(soundex($w), -3) !== '000') {
+                        $like = "($like OR SOUNDEX(SUBSTRING_INDEX(p.name, ', ', -1)) = SOUNDEX(:s$i)"
+                              . " OR SOUNDEX(SUBSTRING_INDEX(p.name, ', ', 1)) = SOUNDEX(:t$i))";
+                        $params["s$i"] = $w; $params["t$i"] = $w;
+                    }
+                    $conds[] = $like;
                 }
                 $st = $db->prepare("
                     SELECT p.id AS player_id, p.name AS player_name, p.position, p.nfl_team,
@@ -832,6 +844,9 @@ if (!$fetchError) {
                     ORDER BY starts DESC LIMIT 25");
                 $st->execute($params);
                 $plMatches = rotc_player_rows($st->fetchAll());
+                $plFuzzy = $fuzzy && $plMatches;
+            }
+            if ($plMatches) {
                 // One match, or exactly one whose full name is what was typed
                 // ("josh allen" opens Josh Allen, not the list with Hines-Allen).
                 $exact = array_values(array_filter($plMatches, fn($m) => strcasecmp($m['player_name'], preg_replace('/\s+/', ' ', $plQuery)) === 0));
@@ -972,7 +987,7 @@ $histActivePanel = ($h2hTeamA && $h2hTeamB) ? 'hist-h2h'
           <?php elseif ($plQuery !== '' && !$plPlayer && !$plMatches): ?>
             <p>No player matching &ldquo;<?= htmlspecialchars($plQuery) ?>&rdquo; has played for an ROTC team.</p>
           <?php elseif ($plMatches): ?>
-            <p style="margin-bottom:6px;">Several players match &mdash; pick one:</p>
+            <p style="margin-bottom:6px;"><?= $plFuzzy ? 'No exact match for &ldquo;' . htmlspecialchars($plQuery) . '&rdquo; &mdash; did you mean:' : 'Several players match &mdash; pick one:' ?></p>
             <?php rotchist_table(['player_name' => 'Player', 'position' => 'Pos', 'nfl_team' => 'NFL', 'span' => 'Seasons', 'starts' => 'Starts'], $plMatches, '', null, ['player_name' => 'player_id']); ?>
           <?php elseif ($plId !== null && !$plPlayer): ?>
             <p>That player isn't in the league history.</p>
