@@ -42,9 +42,17 @@ function rotchist_table(array $cols, array $rows, string $emptyMsg = 'No data ye
     foreach ($cols as $label) echo '<th>' . htmlspecialchars($label) . '</th>';
     echo '</tr></thead><tbody>';
     $keys = array_keys($cols);
+    // Player tables (anything with a $links column) get the active/retired
+    // flair. The set is computed at render time, never stored in the boards
+    // cache, so it stays current. Null (MFL unknown) means no flair at all.
+    $playerIdKey = $links ? (string) reset($links) : null;
+    $activeSet = $playerIdKey !== null ? rotc_active_player_set() : null;
     foreach ($rows as $i => $row) {
         $isLatest = $highlightSeason !== null && isset($row['season']) && (int) $row['season'] === $highlightSeason;
-        $rowClass = ($i % 2 === 0 ? 'odd' : 'even') . ($isLatest ? ' rotc-history-row-latest' : '');
+        $pid = ($activeSet !== null && isset($row[$playerIdKey]) && $row[$playerIdKey] !== '') ? (string) $row[$playerIdKey] : null;
+        $isActivePlayer = $pid !== null && isset($activeSet[$pid]);
+        $isRetiredPlayer = $pid !== null && !$isActivePlayer;
+        $rowClass = ($i % 2 === 0 ? 'odd' : 'even') . ($isLatest ? ' rotc-history-row-latest' : '') . ($isActivePlayer ? ' rotc-player-active' : '');
         echo '<tr class="' . $rowClass . '">';
         foreach ($keys as $j => $key) {
             $val = htmlspecialchars((string) ($row[$key] ?? ''));
@@ -52,6 +60,8 @@ function rotchist_table(array $cols, array $rows, string $emptyMsg = 'No data ye
             // cell as a link to that player's lookup on this page.
             if (isset($links[$key]) && !empty($row[$links[$key]])) {
                 $val = '<a href="?player=' . rawurlencode((string) $row[$links[$key]]) . '#hist-players">' . $val . '</a>';
+                // Retired pill sits beside the name, outside the link.
+                if ($isRetiredPlayer) $val .= ' <span class="rotc-ret-pill" title="Retired">RET</span>';
             }
             if ($isLatest && $j === 0) {
                 $val = '<span class="rotc-history-crown" title="Set in ' . (int) $highlightSeason . '">👑</span> ' . $val;
@@ -61,6 +71,62 @@ function rotchist_table(array $cols, array $rows, string $emptyMsg = 'No data ye
         echo '</tr>';
     }
     echo '</tbody></table></div>';
+}
+
+/**
+ * Set of MFL player ids that are still in the NFL, keyed by id; null when that
+ * can't be known (MFL_YEAR undefined, or the fetch failed or came back empty).
+ *
+ * MFL's full TYPE=players list for the current season is meant to hold only
+ * current NFL players, so "in this set" means active. Callers must treat null
+ * as "show no flair", never as "everyone is retired". Fetched once per request
+ * and cached on disk for a day.
+ *
+ * One exception, found against live data: MFL keeps some retirees on the list
+ * with team "FA" (Tom Brady is listed that way for 2026). A player on team
+ * "FA" therefore counts as active only if they were on a ROTC roster in the
+ * latest season played; a player on a real NFL team counts by presence alone.
+ */
+function rotc_active_player_set(): ?array {
+    global $db, $recentSeason;
+    static $set = false;
+    if ($set !== false) return $set;
+    $set = null;
+    if (!defined('MFL_YEAR') || !$db) return $set;
+    try {
+        require_once __DIR__ . '/../includes/mfl-api.php';
+        // The finished id set is cached for an hour (it costs ~25ms to
+        // rebuild: JSON decode plus the FA query). Only a non-empty set is
+        // ever stored, so a failed MFL fetch is retried on the next request.
+        $cacheKey = 'history-active-players-' . (int) MFL_YEAR . '-' . (int) $recentSeason;
+        $cached = rotc_derived_cache_get($cacheKey, 3600);
+        if (is_array($cached) && $cached) return $set = $cached;
+        // Reject a well-formed but empty list: caching that would mark everyone retired.
+        $raw = mfl_cached_get_year('players', (int) MFL_YEAR, 86400, [], false,
+            fn($d) => !empty($d['players']['player']));
+        $ids = []; $freeAgents = [];
+        foreach (mfl_normalize_list($raw['players']['player'] ?? null) as $p) {
+            if (empty($p['id'])) continue;
+            // MFL relabels ex-players who became NFL head coaches (Ryans,
+            // Vrabel, Glenn) as position "Coach" on a real team: not active.
+            if (strcasecmp((string) ($p['position'] ?? ''), 'Coach') === 0) continue;
+            $ids[(string) $p['id']] = true;
+            if (($p['team'] ?? '') === 'FA') $freeAgents[] = (string) $p['id'];
+        }
+        if ($ids && $freeAgents && $recentSeason) {
+            $ph = implode(',', array_fill(0, count($freeAgents), '?'));
+            $st = $db->prepare("SELECT player_id, MAX(season) FROM rotchist_mfl_player_games WHERE player_id IN ($ph) GROUP BY player_id");
+            $st->execute($freeAgents);
+            $lastSeen = $st->fetchAll(PDO::FETCH_KEY_PAIR);
+            foreach ($freeAgents as $fid) {
+                if (!isset($lastSeen[$fid]) || (int) $lastSeen[$fid] < (int) $recentSeason) unset($ids[$fid]);
+            }
+        }
+        if ($ids) { $set = $ids; rotc_derived_cache_set($cacheKey, $ids); }
+    } catch (Throwable $e) {
+        error_log('history active players: ' . $e->getMessage());
+    }
+    return $set;
 }
 
 /** MFL stores players as "Last, First" (defenses as "Bills, Buffalo"); show "First Last". */
@@ -895,9 +961,13 @@ if (!$fetchError) {
                     error_log('history player photo: ' . $e->getMessage());
                 }
             }
-            // Still on a ROTC roster in the latest season played: show the
-            // NFL team. Otherwise MFL's code is stale ("FA" for a retiree).
-            $plPlayer['active'] = $plPlayer['career'] && $recentSeason && (int) $plPlayer['career']['last_season'] >= $recentSeason;
+            // Active = in MFL's current player list (same set as the table
+            // flair). Only when that set is unknown do we fall back to the old
+            // rule: still on a ROTC roster in the latest season played.
+            $activeSet = rotc_active_player_set();
+            $plPlayer['active'] = $activeSet !== null
+                ? isset($activeSet[$plId])
+                : ($plPlayer['career'] && $recentSeason && (int) $plPlayer['career']['last_season'] >= $recentSeason);
         }
     } catch (Throwable $e) {
         error_log('history player lookup: ' . $e->getMessage());
@@ -992,6 +1062,7 @@ $histActivePanel = ($h2hTeamA && $h2hTeamB) ? 'hist-h2h'
           <?php elseif ($plId !== null && !$plPlayer): ?>
             <p>That player isn't in the league history.</p>
           <?php elseif ($plPlayer): $c = $plPlayer['career']; ?>
+            <?php $plActive = !empty($plPlayer['active']); ?>
             <div class="rotc-player-card">
               <div class="rotc-pcard-hero">
                 <div class="rotc-pcard-photo">
@@ -1002,9 +1073,9 @@ $histActivePanel = ($h2hTeamA && $h2hTeamB) ? 'hist-h2h'
                 </div>
                 <div class="rotc-pcard-id">
                   <div class="rotc-pcard-kicker">ROTC Player Profile</div>
-                  <h3 class="rotc-pcard-name"><?= htmlspecialchars(rotc_player_display((string) $plPlayer['name'])) ?></h3>
+                  <h3 class="rotc-pcard-name"><?= htmlspecialchars(rotc_player_display((string) $plPlayer['name'])) ?><?php if (rotc_active_player_set() !== null): ?> <span class="rotc-status-pill <?= $plActive ? 'is-active' : 'is-retired' ?>"><?= $plActive ? 'Active' : 'Retired' ?></span><?php endif; ?></h3>
                   <div class="rotc-pcard-bio">
-                    <?php $plActive = !empty($plPlayer['active']); if ($plActive && function_exists('rotc_team_logo_img')) echo rotc_team_logo_img($plPlayer['nfl_team'] ?: null, 18); ?>
+                    <?php if ($plActive && function_exists('rotc_team_logo_img')) echo rotc_team_logo_img($plPlayer['nfl_team'] ?: null, 18); ?>
                     <?= htmlspecialchars(implode(' · ', array_filter(array_merge([$plActive ? (string) $plPlayer['nfl_team'] : ''], $plPlayer['bio'] ?? [])))) ?>
                   </div>
                   <?php if ($c): ?>
@@ -1044,6 +1115,9 @@ $histActivePanel = ($h2hTeamA && $h2hTeamB) ? 'hist-h2h'
             <?php endforeach; ?>
           </div>
           <p style="color:var(--muted);font-size:13px;margin-top:0;">Points are starter points only (what counted on the scoreboard), regular season and playoffs, 2004&ndash;present. Click a player to see their full ROTC history. (P) = playoff game.</p>
+          <?php if (rotc_active_player_set() !== null): ?>
+            <p class="rotc-player-legend">Gold-tinted rows are players still in the NFL. <span class="rotc-ret-pill">RET</span> marks a retired player.</p>
+          <?php endif; ?>
           <?php
           $plLink = ['player_name' => 'player_id'];
           foreach ($plBoards as $pos => $b):
@@ -1206,6 +1280,24 @@ $histActivePanel = ($h2hTeamA && $h2hTeamB) ? 'hist-h2h'
       // strings: the hash is user-controlled, never build a selector from it.
       var hashTarget = location.hash.slice(1);
       buttons.forEach(function (b) { if (hashTarget && b.dataset.target === hashTarget) b.click(); });
+      // The Records mega menu links straight to tabs (#hist-h2h etc.).
+      // Clicking one while already on this page only changes the hash, no
+      // reload, so switch tabs on hashchange too and close the open menu.
+      function closeNav() {
+        document.querySelectorAll('.rotc-nav .rotc-toggle, .rotc-nav .rotc-burger').forEach(function (c) { c.checked = false; });
+      }
+      window.addEventListener('hashchange', function () {
+        var t = location.hash.slice(1);
+        buttons.forEach(function (b) { if (t && b.dataset.target === t) b.click(); });
+        closeNav();
+      });
+      // Tapping the link for the tab already showing changes nothing (no
+      // hashchange), so close the menu on any same-page nav link too.
+      document.querySelectorAll('.rotc-nav a[href*="#"]').forEach(function (a) {
+        a.addEventListener('click', function () {
+          if (a.pathname === location.pathname && a.hash === location.hash) closeNav();
+        });
+      });
       var posButtons = document.querySelectorAll('.rotc-pos-filter button');
       posButtons.forEach(function (btn) {
         btn.addEventListener('click', function () {

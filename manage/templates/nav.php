@@ -27,6 +27,13 @@ if (!function_exists('rotc_nav_sub_item')) {
     <ul class="rotc-menu">
       <?php foreach ($nav_items as $label => $item): ?>
         <?php $slug = strtolower(str_replace([' ', '&'], ['-', 'and'], $label)); ?>
+        <?php if (isset($item['mega'])): ?>
+        <li class="rotc-item rotc-item-mega<?= count($item['mega']['groups']) <= 2 ? ' rotc-mega-narrow' : '' ?>">
+          <input type="checkbox" id="nav-<?= $slug ?>" class="rotc-toggle">
+          <label for="nav-<?= $slug ?>" class="rotc-top"><?= htmlspecialchars($label) ?></label>
+          <?= rotc_nav_mega($item['mega'], 'nav-' . $slug) ?>
+        </li>
+        <?php continue; endif; ?>
         <li class="rotc-item<?= $item['wide'] ? ' wide' : '' ?>">
           <input type="checkbox" id="nav-<?= $slug ?>" class="rotc-toggle">
           <label for="nav-<?= $slug ?>" class="rotc-top"><?= htmlspecialchars($label) ?></label>

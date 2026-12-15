@@ -122,116 +122,158 @@ $mfl = 'https://www42.myfantasyleague.com/2026';
 const ROTC_NAV_WHATSAPP_ICON = '<svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true" style="margin-right:6px;vertical-align:-3px;"><path d="M16.004 3C9.376 3 4 8.373 4 15c0 2.315.646 4.478 1.768 6.32L4 29l7.86-1.717A11.94 11.94 0 0 0 16.004 27C22.63 27 28 21.627 28 15S22.63 3 16.004 3zm6.99 16.845c-.297.836-1.47 1.53-2.412 1.73-.642.135-1.48.243-4.302-.924-3.61-1.494-5.933-5.156-6.115-5.394-.176-.238-1.464-1.95-1.464-3.72s.914-2.64 1.24-3.003c.297-.33.652-.412.87-.412.218 0 .436.002.626.011.2.01.47-.076.735.561.297.703.965 2.34 1.05 2.51.088.17.147.37.03.6-.117.23-.176.373-.35.574-.176.202-.37.45-.53.605-.176.17-.36.354-.155.694.206.34.916 1.51 1.966 2.446 1.35 1.204 2.49 1.577 2.83 1.755.34.176.54.147.74-.089.2-.235.85-.99 1.078-1.33.23-.34.46-.283.77-.17.31.117 1.98.933 2.32 1.102.34.17.564.253.647.394.083.14.083.813-.214 1.65z"/></svg>';
 
 $nav_items = [
-  'Scores' => ['wide' => true, 'sub' => [
-    ['Live Scoring', "$base/scores/live-scoring"],
-    ['Standings', "$base/scores/standings"],
-    ['Weekly Results', "$base/scores/weekly-results"],
-    ['Weekly Summary', "$base/scores/weekly-summary"],
-    ['Power Rank', "$base/scores/power-rank"],
-    ['Starting Lineups', "$base/scores/starting-lineups"],
-    ['Fantasy Schedule', "$base/scores/fantasy-schedule"],
-    ['Top 10 Games', "$base/scores/top-games"],
-    ['Playoff Brackets', "$base/scores/playoff-brackets"],
-    ['NFL Schedule', "$base/scores/nfl-schedule"],
-    ['Fantasy Previews', "$mfl/options?L=67102&O=207"],
-    ['Fantasy Recaps', "$base/scores/weekly-recap-article"],
-  ]],
-  'Franchise' => ['wide' => true, 'sub' => [
-    ['Submit Lineup', "$base/franchise/submit-lineup.php"],
-    ['Trade Bait', "$base/franchise/trade-bait"],
-    // Draft is over -- greyed out and unclickable, not merely styled.
-    ['Make a Draft Pick', "$mfl/options?L=67102&O=52", true],
-    ['Make an Auction Bid', "$base/draft-auction/auction-bid"],
-    ['Offer a Trade', "$base/franchise/offer-trade.php"],
-    ['Drop a Player', "$base/franchise/drop-player.php"],
-    ['Make a Pool Pick', "$base/franchise/pool-pick.php"],
-    // ROTC Pick 'Em: new (see franchise/rotc-pickem.php) -- the
-    // franchise-vs-franchise "Fantasy" pool pick, previously missing
-    // from this menu (only the NFL pool had a page). Mock-data pass.
-    ["Make an ROTC Pick", "$base/franchise/rotc-pickem.php"],
-    ['Make a Survivor Pick', "$base/franchise/survivor-pick.php"],
-  ]],
-  'Players' => ['wide' => true, 'sub' => [
-    ['Top Performers / Player Stats', "$base/players/top-performers"],
-    ['Projected Stats', "$base/players/projected-stats"],
-    ['Top Adds/Drops/Starters', "$base/players/top-adds-drops-starters"],
-    ['Points Allowed - By Position', "$base/players/points-allowed"],
-    ['Who Should I Start?', "$base/players/who-should-i-start"],
-    ['Complete Free Agent Listing', "$base/players/free-agents"],
-    ['NFL Injury Report', "$base/players/injury-report"],
-    ['Player News', "$mfl/news_articles?L=67102&P=*"],
-  ]],
-  // Select Keepers, Keepers, and All Reports removed from this menu per
-  // Matteo's request. keepers.php still exists at draft-auction/keepers.php
-  // (not deleted, just unlinked) in case it's wanted back later.
-  'Draft & Auction' => ['wide' => false, 'sub' => [
-    ['🔴 Live Draft Board', "$base/draft-board"],
-    ['Draft Results', "$base/draft-auction/draft-results"],
-    ['ADP Report', "$base/draft-auction/adp-report"],
-    ['Auction Results', "$base/draft-auction/auction-results"],
-    // Same page as Franchise -> Make an Auction Bid. Was a popup out to
-    // MFL's O=43; it's a local page now, so it stays in the site.
-    ['Auction Bid', "$base/draft-auction/auction-bid"],
-    // AAV Report unlinked: it's the average price other MFL leagues paid,
-    // and this league shares almost nothing with the average one (IDP,
-    // dynasty keeper, 27-man rosters, a $500 budget against AAV's $1,000
-    // baseline), so the number reads as guidance while meaning nothing
-    // here. draft-auction/aav-report.php still exists, just unlinked --
-    // same treatment keepers.php got, and reversible by restoring this
-    // one row.
-    // ['AAV Report', "$base/draft-auction/aav-report"],
-  ]],
-  'League' => ['wide' => false, 'sub' => [
-    ['League Calendar', "$base/league/league-calendar"],
-    ['League Rules', "$base/league/league-rules"],
-    ['Franchise Information', "$base/league/franchise-information"],
-    ['League Champions', "$mfl/options?L=67102&O=194"],
-    ['Franchise Setup', "$mfl/csetup?L=67102&C=FRANCHISE"],
-  ]],
-  // Formerly "Transactions" -- renamed to "Reports" and swapped to
-  // Franchise's old spot in the menu order per Matteo's request.
+  // Every top-level item is a mega menu now (see rotc_nav_mega() below),
+  // per Matteo's request after the Records redesign: grouped columns,
+  // one-line descriptions, a "Jump to" row of tiles for the most-used
+  // pages. Row shape: [label, href, description?, tileBadge?], plus
+  // optional keys 'inactive' => true (greyed, unclickable <span>, same
+  // reasoning as rotc_nav_sub_item()) and 'icon' => trusted SVG literal.
+  'Scores' => ['wide' => true, 'mega' => ['groups' => [
+    ['title' => 'Jump to', 'feature' => true, 'rows' => [
+      ['Live Scoring', "$base/scores/live-scoring", 'Every game, updating live', 'LIVE'],
+      ['Standings', "$base/scores/standings", 'Records, divisions & pools', 'STD'],
+      ['Playoff Brackets', "$base/scores/playoff-brackets", 'The road to the title', '🏆'],
+    ]],
+    ['title' => 'This Week', 'rows' => [
+      ['Starting Lineups', "$base/scores/starting-lineups", 'Who everyone is playing'],
+      ['Fantasy Schedule', "$base/scores/fantasy-schedule"],
+      ['Top 10 Games', "$base/scores/top-games", 'The matchups to watch'],
+      ['Fantasy Previews', "$mfl/options?L=67102&O=207"],
+      ['NFL Schedule', "$base/scores/nfl-schedule"],
+    ]],
+    ['title' => 'Results & Rankings', 'rows' => [
+      ['Weekly Results', "$base/scores/weekly-results", 'Every final score'],
+      ['Weekly Summary', "$base/scores/weekly-summary"],
+      ['Fantasy Recaps', "$base/scores/weekly-recap-article", 'The week in writing'],
+      ['Power Rank', "$base/scores/power-rank", 'Who is really the best'],
+    ]],
+  ]]],
+  // Franchise: every local franchise/*.php page is a REAL write action
+  // against MFL, gated behind login.php (includes/mfl-auth.php). "Make a
+  // Draft Pick" stays listed but inactive: the draft is over, and live
+  // draft picks are not part of MFL's import API anyway (only its own
+  // draft room does them), so there is no local page to build.
+  'Franchise' => ['wide' => true, 'mega' => ['groups' => [
+    ['title' => 'Jump to', 'feature' => true, 'rows' => [
+      ['Submit Lineup', "$base/franchise/submit-lineup.php", 'Set this week\'s starters', 'LINE'],
+      ['Offer a Trade', "$base/franchise/offer-trade.php", 'Build and send a deal', 'TRD'],
+      ['Drop a Player', "$base/franchise/drop-player.php", 'Free up a roster spot', 'DROP'],
+    ]],
+    ['title' => 'Roster Moves', 'rows' => [
+      ['Trade Bait', "$base/franchise/trade-bait", 'Who is on the block'],
+      ['Make an Auction Bid', "$base/draft-auction/auction-bid", 'Put a free agent up for auction'],
+      ['Make a Draft Pick', "$mfl/options?L=67102&O=52", 'Draft is over', 'inactive' => true],
+    ]],
+    ['title' => 'Weekly Picks', 'rows' => [
+      ['NFL Pool Pick', "$base/franchise/pool-pick.php", 'Pick the NFL games'],
+      ['ROTC Pick \'Em', "$base/franchise/rotc-pickem.php", 'Pick the league matchups'],
+      ['Survivor Pick', "$base/franchise/survivor-pick.php", 'One team a week, no repeats'],
+    ]],
+  ]]],
+  'Players' => ['wide' => true, 'mega' => ['groups' => [
+    ['title' => 'Jump to', 'feature' => true, 'rows' => [
+      ['Top Performers', "$base/players/top-performers", 'Player stats & leaders', 'TOP'],
+      ['Free Agents', "$base/players/free-agents", 'Everyone available', 'FA'],
+      ['Injury Report', "$base/players/injury-report", 'Who is hurt this week', 'INJ'],
+    ]],
+    ['title' => 'Start / Sit', 'rows' => [
+      ['Who Should I Start?', "$base/players/who-should-i-start", 'Head-to-head lineup help'],
+      ['Projected Stats', "$base/players/projected-stats"],
+      ['Points Allowed by Position', "$base/players/points-allowed", 'Matchup strength'],
+    ]],
+    ['title' => 'Trends & News', 'rows' => [
+      ['Top Adds / Drops / Starters', "$base/players/top-adds-drops-starters", 'What other leagues are doing'],
+      ['Player News', "$mfl/news_articles?L=67102&P=*"],
+    ]],
+  ]]],
+  // Select Keepers, Keepers, All Reports and the AAV Report stay unlinked
+  // (pages still exist): AAV is other leagues' average price on a $1,000
+  // budget, which means nothing in this IDP keeper league on $500.
+  'Draft & Auction' => ['wide' => false, 'mega' => ['groups' => [
+    ['title' => 'Draft', 'rows' => [
+      ['Live Draft Board', "$base/draft-board", 'Follow the draft as it happens'],
+      ['Draft Results', "$base/draft-auction/draft-results"],
+      ['ADP Report', "$base/draft-auction/adp-report", 'Average draft position'],
+    ]],
+    ['title' => 'Auction', 'rows' => [
+      ['Auction Bid', "$base/draft-auction/auction-bid", 'Nominate or bid'],
+      ['Auction Results', "$base/draft-auction/auction-results"],
+    ]],
+  ]]],
+  // League Champions and Franchise Setup (both MFL links) removed per
+  // Matteo's request; Hall of Fame under Records covers champions.
+  'League' => ['wide' => false, 'mega' => ['groups' => [
+    ['title' => 'The League', 'rows' => [
+      ['League Calendar', "$base/league/league-calendar", 'Key dates & deadlines'],
+      ['League Rules', "$base/league/league-rules"],
+      ['Franchise Information', "$base/league/franchise-information", 'Owners & teams'],
+    ]],
+  ]]],
+  // Formerly "Transactions", then "Reports", now "Records" (below).
+  // Sits in Franchise's old spot in the menu order per Matteo's request.
   // NFL Pool / Pick 'Em / Survivor results moved here from League;
   // Accounting and Franchise Summary were dropped altogether (explicit
   // removal request); Add/Drops folded into Franchise -> Drop a Player;
   // Taxi Squad and My Links dropped altogether too.
-  // Reports is now a mega menu ('wide' => true, same treatment as
-  // Scores/Franchise/Players) with its options alphabetized -- both per
-  // Matteo's request once Historical Stats (formerly the standalone
-  // History nav item's "Records Hub") joined this menu and made it
-  // long enough to warrant it.
-  'Reports' => ['wide' => true, 'sub' => [
-    // Hall of Fame: every confirmed champion 2017-present, sourced live
-    // from MFL's own playoff-bracket API (see includes/hall-of-fame.php)
-    // -- MFL has no usable bracket data before 2017 for this league.
-    ['Hall of Fame', "$base/history/hall-of-fame"],
-    // Historical Stats: league history / all-time records, sourced from
-    // the rotchist_ database (see includes/rotchist-db.php) rather than
-    // the live MFL API. Formerly "Records Hub" under its own top-level
-    // "History" nav item.
-    ['Historical Stats', "$base/history/"],
-    ['Nfl Pool Results', "$base/scores/standings#nfl-pool"],
-    ["Pick 'Em Results", "$base/scores/standings#fantasy-pool"],
-    ['Rosters Report', "$base/transactions/rosters"],
-    ['Survivor Results', "$base/scores/standings#survivor-pool"],
-    ['Trades', "$base/transactions/trades"],
-    ['Transactions Report', "$base/transactions/transactions"],
+  // Records: formerly "Reports". Rebuilt as a real mega menu (grouped
+  // columns, short descriptions, three "Jump to" tiles and a player search
+  // bar) per Matteo's request, so the key history data -- head to head,
+  // player records -- is one click away instead of buried behind the
+  // general Historical Stats link. Rendered by nav.php's 'mega' branch;
+  // the #hist-* hashes open that tab on history/index.php (which also
+  // listens for hashchange, for clicks made while already on that page).
+  // Row shape: [label, href, description?, tileBadge?]. Tiles live only in
+  // the 'feature' group.
+  'Records' => ['wide' => true, 'mega' => [
+    'groups' => [
+      ['title' => 'Jump to', 'feature' => true, 'rows' => [
+        ['Head to Head', "$base/history/#hist-h2h", 'Any two teams, all-time series', 'H2H'],
+        ['Player Records', "$base/history/#hist-players", 'Profiles, careers & best games by position', 'PLY'],
+        // Hall of Fame: every confirmed champion 2017-present, from MFL's
+        // own playoff-bracket API (includes/hall-of-fame.php).
+        ['Hall of Fame', "$base/history/hall-of-fame", 'Every champion since 2017', '🏆'],
+      ]],
+      ['title' => 'Record Book', 'rows' => [
+        ['Single Game', "$base/history/#hist-single-game", 'Biggest scores & blowouts'],
+        ['Single Season', "$base/history/#hist-single-season", 'Best & worst seasons'],
+        ['Career', "$base/history/#hist-career", 'All-time franchise totals'],
+        ['Postseason', "$base/history/#hist-postseason", 'Playoff records'],
+        ['Milestones', "$base/history/#hist-milestones"],
+      ]],
+      ['title' => 'Trades & Moves', 'rows' => [
+        ['Trades', "$base/transactions/trades", 'Every deal this season'],
+        ['Trade Market', "$base/history/#hist-trade-market", 'All-time trade history'],
+        ['Transactions', "$base/transactions/transactions"],
+        ['Rosters', "$base/transactions/rosters"],
+      ]],
+      ['title' => 'Pools', 'rows' => [
+        ['NFL Pool', "$base/scores/standings#nfl-pool"],
+        ["ROTC Pick 'Em", "$base/scores/standings#fantasy-pool"],
+        ['Survivor', "$base/scores/standings#survivor-pool"],
+      ]],
+    ],
+    // Player search: plain GET to the history page's own lookup (?pq=),
+    // so no DB work happens in the nav itself (it renders on every page,
+    // WordPress included).
+    'search' => [
+      'label' => 'Find a player',
+      'action' => "$base/history/",
+      'param' => 'pq',
+      'hash' => 'hist-players',
+      'placeholder' => 'e.g. Josh Allen, Demaryius Thomas',
+      'more' => ['Full Historical Stats', "$base/history/"],
+    ],
   ]],
-  // Community: consolidates the WhatsApp group (previously a standalone
-  // icon-only nav item, see the removed .rotc-whatsapp <li> below),
-  // Smack Board (wpforo), and FAQ (Echo Knowledge Base) into one
-  // uniform dropdown -- both wpforo and Echo KB live on the WordPress
-  // side of the domain (root-relative paths, not $base-prefixed, since
-  // $base points at /manage specifically). Per Matteo's call: a single
-  // WhatsApp-icon-as-menu-trigger would be confusing (FAQ/Smack Board
-  // have nothing to do with WhatsApp specifically), so this uses a
-  // plain text trigger label -- same convention every other dropdown
-  // here already uses -- with WhatsApp's own icon kept alongside its
-  // label inside the dropdown for recognizability.
-  'Community' => ['wide' => false, 'sub' => [
-    ['WhatsApp Group', 'https://chat.whatsapp.com/HaQkAJiqi90IEmhnoqhlBr', false, ROTC_NAV_WHATSAPP_ICON],
-    ['Smack Board', '/community/'],
-    ['FAQ', '/faq/'],
-  ]],
+  // Community: WhatsApp group, Smack Board (wpForo) and FAQ (Echo KB).
+  // The last two live on the WordPress side, so their paths are root-
+  // relative, not $base-prefixed. WhatsApp keeps its own icon as its tile.
+  'Community' => ['wide' => false, 'mega' => ['groups' => [
+    ['title' => 'Community', 'feature' => true, 'rows' => [
+      ['WhatsApp Group', 'https://chat.whatsapp.com/HaQkAJiqi90IEmhnoqhlBr', 'League chat', '', 'icon' => ROTC_NAV_WHATSAPP_ICON],
+      ['Smack Board', '/community/', 'Talk trash, in writing', '💬'],
+      ['FAQ', '/faq/', 'How the league works', '?'],
+    ]],
+  ]]],
 ];
 
 // Label + href per tab -- href defaults to "$base/$slug" (unchanged
@@ -280,6 +322,68 @@ function rotc_nav_sub_item(array $row): string {
         $attrs = ' target="_blank" rel="noopener"';
     }
     return '<a href="' . $href . '"' . $attrs . ' class="rotc-nav-sub-link">' . $icon . $label . '</a>';
+}
+
+/**
+ * A mega-menu panel ($nav_items[...]['mega']): grouped columns of links with
+ * optional one-line descriptions, a 'feature' group drawn as tiles, and an
+ * optional search bar. Rows are [label, href, description?, tileBadge?];
+ * every value is a hardcoded literal from $nav_items, but all of it is still
+ * escaped. Links go through the same MFL-popup / external-tab rules as
+ * rotc_nav_sub_item() via rotc_nav_link_attrs().
+ */
+function rotc_nav_link_attrs(string $href): string {
+    if (preg_match('~^https?://([^/]*\.)?myfantasyleague\.com~i', $href)) {
+        return ' target="_blank" rel="noopener"'
+             . ' onclick="window.open(this.href,\'rotc_mfl\','
+             . '\'width=1200,height=900,resizable=yes,scrollbars=yes\'); return false;"';
+    }
+    return preg_match('~^https?://~i', $href) ? ' target="_blank" rel="noopener"' : '';
+}
+
+function rotc_nav_mega(array $mega, string $idPrefix): string {
+    $h = fn($s) => htmlspecialchars((string) $s);
+    $groups = $mega['groups'];
+    // Column count drives the desktop grid; narrow menus (one or two
+    // groups) hang under their own item instead of spanning the bar.
+    $style = '--rotc-mega-cols:' . count($groups) . ';--rotc-mega-w:' . min(1040, 270 * count($groups) + 60) . 'px';
+    $out = '<div class="rotc-mega" style="' . $style . '"><div class="rotc-mega-inner"><div class="rotc-mega-grid">';
+    foreach ($groups as $g) {
+        $feature = !empty($g['feature']);
+        $out .= '<div class="rotc-mega-group' . ($feature ? ' rotc-mega-feature' : '') . '">'
+              . '<div class="rotc-mega-title">' . $h($g['title']) . '</div><ul>';
+        foreach ($g['rows'] as $r) {
+            $href = (string) $r[1];
+            $desc = isset($r[2]) && $r[2] !== '' ? '<small>' . $h($r[2]) . '</small>' : '';
+            // 'icon' is a trusted SVG literal from $nav_items (never input).
+            $badge = !empty($r['icon']) ? $r['icon'] : (isset($r[3]) && $r[3] !== '' ? $h($r[3]) : '');
+            $inner = $feature && $badge !== ''
+                ? '<span class="rotc-mega-ico" aria-hidden="true">' . $badge . '</span><span>' . $h($r[0]) . $desc . '</span>'
+                : '<span>' . $h($r[0]) . $desc . '</span>';
+            if (!empty($r['inactive'])) {
+                $out .= '<li><span class="rotc-mega-link rotc-nav-inactive" aria-disabled="true">' . $inner . '</span></li>';
+            } else {
+                $out .= '<li><a class="rotc-mega-link rotc-nav-sub-link" href="' . $h($href) . '"' . rotc_nav_link_attrs($href) . '>' . $inner . '</a></li>';
+            }
+        }
+        $out .= '</ul></div>';
+    }
+    $out .= '</div>';
+    if (!empty($mega['search'])) {
+        $s = $mega['search'];
+        $id = $idPrefix . '-q';
+        // The #hash in the action keeps the results on the right tab.
+        $action = $s['action'] . (!empty($s['hash']) ? '#' . $s['hash'] : '');
+        $out .= '<form class="rotc-mega-search" method="get" action="' . $h($action) . '" role="search">'
+              . '<label for="' . $h($id) . '">' . $h($s['label']) . '</label>'
+              . '<input id="' . $h($id) . '" type="search" name="' . $h($s['param']) . '" placeholder="' . $h($s['placeholder']) . '" required>'
+              . '<button type="submit">Search</button>';
+        if (!empty($s['more'])) {
+            $out .= '<a class="rotc-mega-more" href="' . $h($s['more'][1]) . '">' . $h($s['more'][0]) . ' &rarr;</a>';
+        }
+        $out .= '</form>';
+    }
+    return $out . '</div></div>';
 }
 
 $tabs = [
