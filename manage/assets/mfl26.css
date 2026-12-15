@@ -262,8 +262,13 @@ a:hover{ color:var(--accent); }
    panel anchors to the sticky .rotc-nav (the <li> is static), so it spans
    the bar instead of hanging off its own menu item. */
 .rotc-item.rotc-item-mega{ position:static; }
-.rotc-mega{ display:none; position:absolute; top:100%; left:50%; transform:translateX(-50%);
-  width:min(var(--rotc-mega-w,1040px), calc(100vw - 32px)); background:var(--card); border:1px solid var(--line);
+/* Wide panels span the whole bar (left/right 16px) with their content
+   centred inside, so every menu label sits directly above its own panel:
+   the mouse can move straight down from Scores (far left) without leaving
+   the hover area. A centred fixed-width panel left Scores and Franchise
+   outside it, closing the menu before an option could be reached. */
+.rotc-mega{ display:none; position:absolute; top:100%; left:16px; right:16px;
+  width:auto; background:var(--card); border:1px solid var(--line);
   border-top:3px solid var(--accent); border-radius:0 0 var(--radius) var(--radius);
   box-shadow:0 18px 40px rgba(42,24,16,.22); padding:22px 24px 18px; z-index:10000; text-align:left; }
 @media (hover:hover) and (min-width:1101px){
@@ -275,10 +280,13 @@ a:hover{ color:var(--accent); }
 @media (max-width:1100px), (hover:none){
   .rotc-item-mega .rotc-toggle:checked ~ .rotc-mega{ display:block; }
 }
+.rotc-mega-inner{ max-width:1040px; margin:0 auto; }
+/* Invisible strip bridging any gap between the label and the panel. */
+.rotc-mega::before{ content:""; position:absolute; left:0; right:0; top:-12px; height:12px; }
 .rotc-mega-grid{ display:grid; grid-template-columns:repeat(var(--rotc-mega-cols,4), minmax(0,1fr)); gap:22px; }
 /* One- and two-group menus hang under their own item, not mid-bar. */
 .rotc-item.rotc-mega-narrow{ position:relative; }
-.rotc-mega-narrow .rotc-mega{ left:0; transform:none; }
+.rotc-mega-narrow .rotc-mega{ left:0; right:auto; width:min(var(--rotc-mega-w,600px), calc(100vw - 32px)); }
 /* From League (5th) on, open leftward; Draft & Auction (4th) opens right
    so it can't run off the left edge on narrower desktops. */
 .rotc-mega-narrow:nth-child(n+5) .rotc-mega{ left:auto; right:0; }
@@ -301,6 +309,7 @@ a:hover{ color:var(--accent); }
   .rotc-mega, .rotc-mega-narrow .rotc-mega, .rotc-mega-narrow:nth-child(n+5) .rotc-mega{ position:static; transform:none; width:auto; border:0; border-radius:0; box-shadow:none;
     background:rgba(255,255,255,.04); padding:12px 6px 16px 10px; }
   .rotc-mega-inner{ display:flex; flex-direction:column; }
+  .rotc-mega::before{ content:none; }
   .rotc-mega-grid{ grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px 14px; }
   .rotc-mega-feature{ grid-column:1 / -1; }
   .rotc-mega-feature ul{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; }
