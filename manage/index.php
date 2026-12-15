@@ -150,6 +150,23 @@ const ROTC_HOME_NFL_ABBR = [
     </div>
     <?php endif; ?>
 
+    <?php
+    // Playoffs card, right under the news: every bracket's games for the
+    // current playoff week (Championship, Day Dream Believers, Toilet
+    // Bowl). Shows only during playoff weeks; a feed hiccup hides it
+    // rather than breaking the page. See includes/playoff-week.php.
+    $playoffWeek = null;
+    if ($hasConfig) {
+        try {
+            require_once __DIR__ . '/includes/playoff-week.php';
+            $playoffWeek = rotc_playoff_week();
+        } catch (Throwable $e) {
+            error_log('front-page playoffs card: ' . $e->getMessage());
+        }
+    }
+    if ($playoffWeek) include __DIR__ . '/templates/playoff-week.php';
+    ?>
+
     <?php /* Fantasy Recap runs ABOVE the Hall of Fame/champion spotlight
        on purpose -- this is the news-style "what happened this week"
        lead story, the champion card below it is evergreen background,
