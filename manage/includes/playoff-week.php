@@ -1,137 +1,181 @@
 <?php
 /**
  * includes/playoff-week.php
- * Front-page "Playoffs" card data: every MFL playoff bracket's games for
- * one week (Championship, Day Dream Believers, Toilet Bowl...), with the
- * real franchises, seeds and scores.
+ * Front-page Playoffs card data (templates/playoff-week.php):
+ *   - the ROTC Championship as a full March-Madness-style tree (both
+ *     halves feeding the final, trophy in the middle), and
+ *   - the Toilet Bowl's game(s) for the current playoff week.
+ * The Day Dream Believers consolation bracket is deliberately left off
+ * the front page (Matteo, 2026-12-15: it only matters for scoring).
  *
- * Once the regular season ends MFL fills each seeded side of
- * TYPE=playoffBracket with franchise_id (before that it's seed-only, and
- * later rounds stay "winner_of_game" until the earlier game is final).
- * The bracket's own "points" stay blank until the week is scored, so
- * while games are in progress the score comes from liveScoring instead.
- *
- * A franchise in the bracket's later rounds that has no game this week
- * is on a bye; those are listed so a 6-team bracket's top seeds don't
- * just vanish from the card.
+ * MFL fills each side of TYPE=playoffBracket with franchise_id once the
+ * round before it is final (seed-only before the regular season ends,
+ * "winner_of_game" for rounds still waiting). A side's "points" stay
+ * blank until that week is scored, so games in the current week take
+ * their score from liveScoring instead.
  */
+
+const ROTC_PW_CHAMPIONSHIP_ID = '1';
+const ROTC_PW_TOILET_BOWL_ID  = '3';
+
+/** One bracket game resolved for display. $live is fid => score for $liveWeek. */
+function rotc_pw_game(array $g, int $week, array $franchises, array $live, int $liveWeek): array {
+    $sides = [];
+    foreach (['away', 'home'] as $k) {
+        $s = $g[$k] ?? [];
+        $fid = (string) ($s['franchise_id'] ?? '');
+        $pts = (string) ($s['points'] ?? '');
+        if ($pts === '' && $fid !== '' && $week === $liveWeek && isset($live[$fid])) $pts = (string) $live[$fid];
+        $f = $franchises[$fid] ?? null;
+        $sides[$k] = [
+            'fid'    => $fid,
+            'name'   => $f['name'] ?? ($fid !== '' ? $fid : 'TBD'),
+            'abbrev' => $f['abbrev'] ?? ($fid !== '' ? $fid : 'TBD'),
+            'seed'   => $s['seed'] ?? null,
+            'from'   => $s['winner_of_game'] ?? null,
+            'score'  => $pts !== '' ? (float) $pts : null,
+            'won'    => null,
+        ];
+    }
+    // Final only when MFL itself has scored both sides.
+    $final = ($g['away']['points'] ?? '') !== '' && ($g['home']['points'] ?? '') !== '';
+    if ($final && $sides['away']['score'] !== $sides['home']['score']) {
+        $awayWon = $sides['away']['score'] > $sides['home']['score'];
+        $sides['away']['won'] = $awayWon;
+        $sides['home']['won'] = !$awayWon;
+    }
+    // Not kicked off yet: liveScoring reports 0.00 for both.
+    if (!$final && !$sides['away']['score'] && !$sides['home']['score']) {
+        $sides['away']['score'] = $sides['home']['score'] = null;
+    }
+    // Top row = better seed when both are seeded, else home first.
+    $top = 'home';
+    if ($sides['away']['seed'] !== null && $sides['home']['seed'] !== null
+        && (int) $sides['away']['seed'] < (int) $sides['home']['seed']) $top = 'away';
+    $bottom = $top === 'home' ? 'away' : 'home';
+
+    return [
+        'id'     => (string) ($g['game_id'] ?? ''),
+        'week'   => $week,
+        'final'  => $final,
+        'live'   => !$final && $sides['away']['score'] !== null,
+        'sides'  => [$sides[$top], $sides[$bottom]],
+        'feeds'  => array_values(array_filter([$sides['away']['from'], $sides['home']['from']])),
+    ];
+}
 
 /**
- * $week null = auto-detect (see below). Returns null when there's no
- * playoff week to show, else
- * ['week' => int, 'brackets' => [[
- *     'id', 'name', 'title',
- *     'games' => [['id', 'final' => bool, 'sides' => [[fid, name, seed, score|null, won|null] x2]]],
- *     'byes'  => [[fid, name, seed]],
- * ]]]
+ * Returns null when there's no playoff week to show, else [
+ *   'week'     => current playoff week,
+ *   'champ'    => null | ['name', 'title', 'final' => game, 'left' => columns, 'right' => columns, 'champion' => side|null],
+ *   'toilet'   => null | ['name', 'title', 'games' => [game...]],
+ * ]. 'left'/'right' are columns from the outside in; each column is a list
+ * of groups (the 1-2 games feeding one game in the next column).
  */
-function rotc_playoff_week(?int $week = null): ?array {
+function rotc_playoff_week(): ?array {
     $list = mfl_cached_get('playoffBrackets', 3600, []);
-    $brackets = mfl_normalize_list($list['playoffBrackets']['playoffBracket'] ?? null);
-    if (!$brackets) return null;
+    $meta = [];
+    foreach (mfl_normalize_list($list['playoffBrackets']['playoffBracket'] ?? null) as $b) $meta[$b['id']] = $b;
+    if (!$meta) return null;
 
-    $franchises = mfl_franchises();
-
-    $roundsById = [];
-    foreach ($brackets as $b) {
-        $detail = mfl_cached_get('playoffBracket', 600, ['BRACKET_ID' => $b['id']]);
-        $roundsById[$b['id']] = mfl_normalize_list($detail['playoffBracket']['playoffRound'] ?? null);
+    $rounds = [];
+    foreach ([ROTC_PW_CHAMPIONSHIP_ID, ROTC_PW_TOILET_BOWL_ID] as $id) {
+        if (!isset($meta[$id])) continue;
+        $detail = mfl_cached_get('playoffBracket', 600, ['BRACKET_ID' => $id]);
+        $rounds[$id] = mfl_normalize_list($detail['playoffBracket']['playoffRound'] ?? null);
     }
 
-    // No week given: the latest round where some game has BOTH teams set.
+    // Current week: the latest round where some game has BOTH teams set.
     // MFL fills a round's teams only once the round before it is final,
     // so this flips to next week's matchups the moment this week is
-    // scored, and stays hidden before the regular season ends (seeds
-    // without franchises). rotc_current_nfl_week() isn't used because it
-    // lags: it still read 14 on the Tuesday before Week 15.
-    if ($week === null) {
-        foreach ($roundsById as $rounds) {
-            foreach ($rounds as $r) {
-                foreach (mfl_normalize_list($r['playoffGame'] ?? null) as $g) {
-                    if (!empty($g['away']['franchise_id']) && !empty($g['home']['franchise_id'])) {
-                        $week = max((int) $week, (int) ($r['week'] ?? 0));
-                    }
+    // scored, and stays hidden before the regular season ends.
+    // rotc_current_nfl_week() isn't used: it lags (it still read 14 on
+    // the Tuesday before Week 15).
+    $week = 0;
+    foreach ($rounds as $rs) {
+        foreach ($rs as $r) {
+            foreach (mfl_normalize_list($r['playoffGame'] ?? null) as $g) {
+                if (!empty($g['away']['franchise_id']) && !empty($g['home']['franchise_id'])) {
+                    $week = max($week, (int) ($r['week'] ?? 0));
                 }
             }
         }
-        if (!$week) return null;
     }
+    if (!$week) return null;
 
-    // Live scores for the week: playoff weeks put games under matchup[]
-    // and bye teams under a top-level franchise[].
+    // Live scores for the week: matchup[] holds the games, top-level
+    // franchise[] holds teams on a bye.
     $live = [];
     $liveRaw = mfl_cached_get('liveScoring', 120, ['W' => $week]);
-    $ls = $liveRaw['liveScoring'] ?? [];
-    foreach (mfl_normalize_list($ls['matchup'] ?? null) as $m) {
+    foreach (mfl_normalize_list($liveRaw['liveScoring']['matchup'] ?? null) as $m) {
         foreach (mfl_normalize_list($m['franchise'] ?? null) as $f) {
             if (!empty($f['id'])) $live[$f['id']] = $f['score'] ?? null;
         }
     }
 
-    $out = [];
-    foreach ($brackets as $b) {
-        $rounds = $roundsById[$b['id']] ?? [];
-
-        $games = [];
-        $playing = [];
-        $seedsLater = [];   // seeded franchises entering in a later round
-        foreach ($rounds as $r) {
+    $franchises = mfl_franchises();
+    $games = [];   // bracket id => game id => game
+    foreach ($rounds as $id => $rs) {
+        foreach ($rs as $r) {
             $rw = (int) ($r['week'] ?? 0);
             foreach (mfl_normalize_list($r['playoffGame'] ?? null) as $g) {
-                if ($rw === $week) {
-                    $sides = [];
-                    foreach (['away', 'home'] as $k) {
-                        $s = $g[$k] ?? [];
-                        $fid = (string) ($s['franchise_id'] ?? '');
-                        $pts = (string) ($s['points'] ?? '');
-                        if ($pts === '' && $fid !== '' && isset($live[$fid])) $pts = (string) $live[$fid];
-                        if ($fid !== '') $playing[$fid] = true;
-                        $sides[] = [
-                            'fid'   => $fid,
-                            'name'  => $fid !== '' ? ($franchises[$fid]['name'] ?? $fid)
-                                     : (isset($s['winner_of_game']) ? 'Winner of Game ' . $s['winner_of_game'] : 'TBD'),
-                            'seed'  => $s['seed'] ?? null,
-                            'score' => $pts !== '' ? (float) $pts : null,
-                            'won'   => null,
-                        ];
-                    }
-                    // Final only when MFL itself has scored both sides.
-                    $final = ($g['away']['points'] ?? '') !== '' && ($g['home']['points'] ?? '') !== '';
-                    // Not kicked off yet: liveScoring reports 0.00 for both.
-                    if (!$final && !$sides[0]['score'] && !$sides[1]['score']) {
-                        $sides[0]['score'] = $sides[1]['score'] = null;
-                    }
-                    if ($final && $sides[0]['score'] !== $sides[1]['score']) {
-                        $awayWon = $sides[0]['score'] > $sides[1]['score'];
-                        $sides[0]['won'] = $awayWon;
-                        $sides[1]['won'] = !$awayWon;
-                    }
-                    $games[] = ['id' => $g['game_id'] ?? '', 'final' => $final, 'sides' => $sides];
-                } elseif ($rw > $week) {
-                    foreach (['away', 'home'] as $k) {
-                        $fid = (string) ($g[$k]['franchise_id'] ?? '');
-                        if ($fid !== '' && isset($g[$k]['seed'])) $seedsLater[$fid] = $g[$k]['seed'];
-                    }
-                }
+                $pg = rotc_pw_game($g, $rw, $franchises, $live, $week);
+                $games[$id][$pg['id']] = $pg;
             }
         }
-        if (!$games) continue;
+    }
 
-        $byes = [];
-        foreach ($seedsLater as $fid => $seed) {
-            if (isset($playing[$fid])) continue;
-            $byes[] = ['fid' => $fid, 'name' => $franchises[$fid]['name'] ?? $fid, 'seed' => $seed];
-        }
-        usort($byes, fn($a, $b) => (int) $a['seed'] <=> (int) $b['seed']);
+    $out = ['week' => $week, 'champ' => null, 'toilet' => null];
 
-        $out[] = [
-            'id'    => $b['id'],
-            'name'  => $b['name'] ?? 'Playoffs',
-            'title' => $b['bracketWinnerTitle'] ?? '',
-            'games' => $games,
-            'byes'  => $byes,
+    // Championship tree: start at the last round's game; its two feeder
+    // games root the left and right halves.
+    $cg = $games[ROTC_PW_CHAMPIONSHIP_ID] ?? [];
+    if ($cg) {
+        $final = null;
+        foreach ($cg as $g) if (!$final || $g['week'] > $final['week']) $final = $g;
+        $feeds = $final['feeds'];
+        sort($feeds, SORT_NUMERIC);
+        $half = function (?string $rootId) use ($cg): array {
+            // Breadth-first from the root outward, grouping each game's
+            // feeders together; returned outside-in for rendering.
+            $cols = [];
+            $level = $rootId !== null && isset($cg[$rootId]) ? [[$cg[$rootId]]] : [];
+            while ($level) {
+                $cols[] = $level;
+                $next = [];
+                foreach ($level as $group) {
+                    foreach ($group as $g) {
+                        $f = $g['feeds'];
+                        sort($f, SORT_NUMERIC);
+                        $kids = array_values(array_filter(array_map(fn($id) => $cg[$id] ?? null, $f)));
+                        if ($kids) $next[] = $kids;
+                    }
+                }
+                $level = $next;
+            }
+            return array_reverse($cols);
+        };
+        $champion = null;
+        foreach ($final['sides'] as $s) if ($s['won'] === true) $champion = $s;
+        $out['champ'] = [
+            'name'     => $meta[ROTC_PW_CHAMPIONSHIP_ID]['name'] ?? 'ROTC Championship',
+            'title'    => $meta[ROTC_PW_CHAMPIONSHIP_ID]['bracketWinnerTitle'] ?? '',
+            'final'    => $final,
+            'left'     => $half($feeds[0] ?? null),
+            'right'    => $half($feeds[1] ?? null),
+            'champion' => $champion,
         ];
     }
 
-    return $out ? ['week' => $week, 'brackets' => $out] : null;
+    // Toilet Bowl: just this week's game(s).
+    $tg = array_values(array_filter($games[ROTC_PW_TOILET_BOWL_ID] ?? [], fn($g) => $g['week'] === $week));
+    if ($tg) {
+        $out['toilet'] = [
+            'name'  => $meta[ROTC_PW_TOILET_BOWL_ID]['name'] ?? 'Toilet Bowl',
+            'title' => $meta[ROTC_PW_TOILET_BOWL_ID]['bracketWinnerTitle'] ?? '',
+            'games' => $tg,
+        ];
+    }
+
+    return ($out['champ'] || $out['toilet']) ? $out : null;
 }

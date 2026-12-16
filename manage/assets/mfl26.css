@@ -1495,22 +1495,57 @@ a.rotc-nav-inactive:hover{ color:#8a7a6c99 !important; background:none !importan
 .rotc-status-pill.is-active{ background:rgba(120,200,130,0.22); color:#A8E0B0; }
 .rotc-status-pill.is-retired{ background:rgba(253,251,247,0.14); color:#D8D2C8; }
 
-/* Front-page Playoffs card (templates/playoff-week.php). */
-.pw-bracket{ margin-top:10px; }
-.pw-bracket + .pw-bracket{ border-top:1px solid var(--line); padding-top:10px; }
-.pw-bracket-name{ margin:0 0 8px; font:700 14px/1.2 "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.04em; color:var(--ink); }
+/* Front-page Playoffs card (templates/playoff-week.php): mirrored
+   March-Madness bracket. Columns sit 28px apart; each connector is two
+   14px halves (the pair's bracket arm + the next game's stub). */
+.pw-bracket-name{ margin:10px 0 8px; font:700 14px/1.2 "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.04em; color:var(--ink); }
 .pw-bracket-name span{ font-weight:400; text-transform:none; letter-spacing:0; color:var(--muted); font-size:12px; }
-.pw-games{ display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr)); gap:8px; }
-.pw-game{ border:1px solid var(--line); border-radius:8px; padding:6px 10px; background:var(--paper); }
-.pw-team{ display:flex; align-items:center; gap:8px; padding:3px 0; min-width:0; }
-.pw-helm{ width:34px; height:26px; flex:none; display:flex; align-items:center; justify-content:center; }
-.pw-helm img{ max-width:34px; max-height:26px; }
-.pw-helm img.flip{ transform:scaleX(-1); }
-.pw-seed{ flex:none; min-width:18px; font:700 11px/1 "Roboto Condensed",sans-serif; color:var(--muted); text-align:right; }
-.pw-name{ flex:1; min-width:0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.pw-score{ flex:none; font:700 15px/1 "Roboto Condensed",sans-serif; }
-.pw-team.is-won .pw-name{ font-weight:700; }
-.pw-team.is-won .pw-score{ color:var(--accent); }
-.pw-team.is-lost{ opacity:.6; }
-.pw-status{ margin-top:2px; font:700 10px/1.2 "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); text-align:right; }
-.pw-byes{ margin:8px 0 0; font-size:12px; color:var(--muted); }
+.pb-scroll{ overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.pb-bracket{ display:flex; align-items:stretch; min-width:660px; min-height:370px; padding:6px 0; }
+.pb-half{ flex:2; display:flex; gap:28px; }
+.pb-col{ flex:1; display:flex; flex-direction:column; }
+.pb-group{ flex:1; display:flex; flex-direction:column; position:relative; }
+.pb-slot{ flex:1; display:flex; align-items:center; position:relative; }
+.pb-group.is-pair::after, .pb-col:not(.is-leaf) .pb-slot::before, .pb-half .pb-col:not(.is-leaf) .pb-slot::after{
+  content:''; position:absolute; border:0 solid #CBBBA8; }
+.pb-left .pb-group.is-pair::after{ right:-14px; top:25%; bottom:25%; width:12px; border-width:2px 2px 2px 0; border-radius:0 6px 6px 0; }
+.pb-right .pb-group.is-pair::after{ left:-14px; top:25%; bottom:25%; width:12px; border-width:2px 0 2px 2px; border-radius:6px 0 0 6px; }
+.pb-left .pb-col:not(.is-leaf) .pb-slot::before{ left:-14px; width:14px; top:50%; border-top-width:2px; }
+.pb-right .pb-col:not(.is-leaf) .pb-slot::before{ right:-14px; width:14px; top:50%; border-top-width:2px; }
+/* Semifinals run on into the center, to the final's edge. */
+.pb-left .pb-col:last-child .pb-slot::after{ right:-28px; width:28px; top:50%; border-top-width:2px; }
+.pb-right .pb-col:first-child .pb-slot::after{ left:-28px; width:28px; top:50%; border-top-width:2px; }
+.pb-left .pb-col.is-leaf:last-child .pb-slot::before, .pb-right .pb-col.is-leaf:first-child .pb-slot::before{ display:none; }
+
+.pb-game{ width:100%; position:relative; background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:2px 6px; }
+.pb-team{ display:flex; align-items:center; gap:6px; height:32px; }
+.pb-team + .pb-team{ border-top:1px solid var(--line); }
+.pb-seed{ flex:none; width:14px; font:700 11px/1 "Roboto Condensed",sans-serif; color:var(--muted); text-align:right; }
+.pb-helm{ flex:none; width:40px; height:28px; display:flex; align-items:center; justify-content:center; }
+.pb-helm img{ max-width:40px; max-height:28px; }
+.pb-helm img.flip{ transform:scaleX(-1); }
+.pb-tbd{ font:700 13px/1 "Roboto Condensed",sans-serif; color:#CBBBA8; border:1px dashed #CBBBA8; border-radius:50%; width:24px; height:24px; margin:0 8px; }
+.pb-score{ flex:1; text-align:right; font:700 14px/1 "Roboto Condensed",sans-serif; color:var(--ink); }
+.pb-team.is-won .pb-score{ color:var(--accent); }
+.pb-team.is-lost{ opacity:.45; }
+.pb-flag{ position:absolute; top:-7px; right:6px; padding:1px 5px; border-radius:999px; background:var(--ink); color:var(--on-ink);
+  font:700 8px/1.3 "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.08em; }
+.pb-flag.is-live{ background:var(--accent); }
+
+.pb-center{ flex:0 0 150px; margin:0 28px; position:relative; }
+.pb-center .pb-final{ position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); }
+.pb-game.is-final{ border:2px solid var(--accent); box-shadow:0 4px 14px rgba(42,24,16,.12); background:var(--card); }
+.pb-trophy{ position:absolute; left:50%; bottom:calc(50% + 56px); transform:translateX(-50%); width:96px; height:122px;
+  border-radius:48px 48px 14px 14px; overflow:hidden; border:3px solid var(--card); box-shadow:0 0 0 2px #CBBBA8, 0 6px 16px rgba(42,24,16,.18); }
+.pb-trophy img{ width:100%; height:100%; object-fit:cover; object-position:60% 0%; transform:scale(1.15); transform-origin:60% 0%; display:block; }
+.pb-final-label{ position:absolute; left:0; right:0; bottom:calc(50% + 40px); text-align:center;
+  font:700 10px/1.2 "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.1em; color:var(--accent); }
+.pb-champion{ position:absolute; left:-10px; right:-10px; top:calc(50% + 44px); text-align:center;
+  font:700 12px/1.25 "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.06em; color:var(--ink); }
+
+.pw-toilet{ display:flex; align-items:center; gap:14px; margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
+.pw-cake{ flex:none; width:84px; height:84px; }
+.pw-toilet-body{ flex:1; min-width:0; }
+.pw-toilet-body .pw-bracket-name{ margin-top:0; }
+.pw-toilet-games{ display:flex; flex-wrap:wrap; gap:10px; }
+.pb-game.is-toilet{ width:auto; min-width:170px; max-width:220px; }
