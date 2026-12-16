@@ -1524,7 +1524,7 @@ a.rotc-nav-inactive:hover{ color:#8a7a6c99 !important; background:none !importan
   display:flex; align-items:center; justify-content:center; font:700 12px/1 "Roboto Condensed",sans-serif; }
 .pb-seed:empty{ background:transparent; }
 .pb-helm{ flex:none; width:50px; height:36px; display:flex; align-items:center; justify-content:center; }
-.pb-helm img{ max-width:50px; max-height:36px; }
+.pb-helm img{ width:48px; height:auto; max-height:38px; object-fit:contain; } /* same width for every team */
 .pb-helm img.flip{ transform:scaleX(-1); }
 .pb-tbd{ font:700 13px/1 "Roboto Condensed",sans-serif; color:#CBBBA8; border:1px dashed #CBBBA8; border-radius:50%; width:24px; height:24px; margin:0 8px; }
 .pb-score{ flex:1; text-align:right; font:700 14px/1 "Roboto Condensed",sans-serif; color:var(--ink); }

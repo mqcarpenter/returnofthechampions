@@ -43,7 +43,7 @@
   var SINGLE_ART = {
     'CB': {file:'CB_HELMET.png', facing:'right'},
     'JP': {file:'JP_HELMET.png', facing:'right'},
-    'EH': {file:'EH_HELMET.png', facing:'left'},
+    'EH': {file:'EH_HELMET_v2.png', facing:'left'},
     // _v2 filename: see includes/helmets.php's matching comment -- the
     // plain AOH_HELMET.png filename was cached for a week by browsers/CDN.
     'AOH': {file:'AOH_HELMET_v2.png', facing:'right'}

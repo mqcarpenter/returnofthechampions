@@ -40,7 +40,7 @@ const ROTC_HELMET_PREFIX = [
 const ROTC_HELMET_SINGLE_ART = [
     'CB'  => ['file' => 'CB_HELMET.png', 'facing' => 'right'],
     'JP'  => ['file' => 'JP_HELMET.png', 'facing' => 'right'],
-    'EH'  => ['file' => 'EH_HELMET.png', 'facing' => 'left'],
+    'EH'  => ['file' => 'EH_HELMET_v2.png', 'facing' => 'left'],
     // Filename bumped to _v2 on 2026-07-18: same fixed art as before, but
     // AOH_HELMET.png was served with a 7-day Cache-Control (max-age=604800)
     // -- overwriting that filename in place left every browser (and any
