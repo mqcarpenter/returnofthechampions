@@ -58,7 +58,7 @@ $toilet = $playoffWeek['toilet'];
         <div class="pb-half pb-left"><?php $pwHalf($champ['left'], 'left'); ?></div>
         <div class="pb-center">
           <div class="pb-trophy">
-            <img src="<?= $base ?>/assets/img/rotc-trophy.jpg" alt="The ROTC trophy">
+            <img src="<?= $base ?>/assets/img/rotc-trophy.png" alt="The ROTC trophy">
           </div>
           <div class="pb-final-label">Championship &middot; Wk <?= (int) $champ['final']['week'] ?></div>
           <div class="pb-slot pb-final"><?php $pwGame($champ['final'], 'right', ' is-final'); ?></div>
