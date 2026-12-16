@@ -14,7 +14,9 @@ $pwHelm = function (array $s, string $face): string {
     $flip = rotc_helmet_flip($s['fid'], $face) ? ' class="flip"' : '';
     return '<span class="pb-helm"><img src="' . htmlspecialchars($src) . '" alt="' . htmlspecialchars($s['name']) . '"' . $flip . ' loading="lazy"></span>';
 };
-// $face: which way helmets look -- toward the middle of the bracket.
+// $face: which SIDE of the layout the team sits on, as rotc_helmet_src()
+// means it (a 'left' helmet faces right, toward the middle). Passing the
+// bracket half's own side makes every helmet face the trophy.
 $pwGame = function (array $g, string $face, string $extra = '') use ($pwHelm): void { ?>
   <div class="pb-game<?= $extra ?>">
     <?php foreach ($g['sides'] as $s):
@@ -38,7 +40,7 @@ $pwHalf = function (array $cols, string $side) use ($pwGame): void {
         <?php foreach ($col as $group): ?>
           <div class="pb-group<?= count($group) > 1 ? ' is-pair' : '' ?>">
             <?php foreach ($group as $g): ?>
-              <div class="pb-slot"><?php $pwGame($g, $side === 'left' ? 'right' : 'left'); ?></div>
+              <div class="pb-slot"><?php $pwGame($g, $side); ?></div>
             <?php endforeach; ?>
           </div>
         <?php endforeach; ?>
@@ -100,7 +102,7 @@ $toilet = $playoffWeek['toilet'];
       <div class="pw-toilet-body">
         <h3 class="pw-bracket-name"><?= htmlspecialchars($toilet['name']) ?><?php if ($toilet['title'] !== ''): ?> <span>for the <?= htmlspecialchars($toilet['title']) ?></span><?php endif; ?></h3>
         <div class="pw-toilet-games">
-          <?php foreach ($toilet['games'] as $g) $pwGame($g, 'right', ' is-toilet'); ?>
+          <?php foreach ($toilet['games'] as $g) $pwGame($g, 'left', ' is-toilet'); ?>
         </div>
       </div>
     </div>
