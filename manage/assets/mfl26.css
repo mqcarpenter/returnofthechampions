@@ -1501,7 +1501,7 @@ a.rotc-nav-inactive:hover{ color:#8a7a6c99 !important; background:none !importan
 .pw-bracket-name{ margin:10px 0 8px; font:700 14px/1.2 "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.04em; color:var(--ink); }
 .pw-bracket-name span{ font-weight:400; text-transform:none; letter-spacing:0; color:var(--muted); font-size:12px; }
 .pb-scroll{ overflow-x:auto; -webkit-overflow-scrolling:touch; }
-.pb-bracket{ display:flex; align-items:stretch; min-width:660px; min-height:420px; padding:6px 0; }
+.pb-bracket{ display:flex; align-items:stretch; min-width:660px; min-height:450px; padding:6px 0; }
 .pb-half{ flex:2; display:flex; gap:28px; }
 .pb-col{ flex:1; display:flex; flex-direction:column; }
 .pb-group{ flex:1; display:flex; flex-direction:column; position:relative; }
@@ -1518,11 +1518,13 @@ a.rotc-nav-inactive:hover{ color:#8a7a6c99 !important; background:none !importan
 .pb-left .pb-col.is-leaf:last-child .pb-slot::before, .pb-right .pb-col.is-leaf:first-child .pb-slot::before{ display:none; }
 
 .pb-game{ width:100%; position:relative; background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:2px 6px; }
-.pb-team{ display:flex; align-items:center; gap:6px; height:32px; }
+.pb-team{ display:flex; align-items:center; gap:8px; height:40px; }
 .pb-team + .pb-team{ border-top:1px solid var(--line); }
-.pb-seed{ flex:none; width:14px; font:700 11px/1 "Roboto Condensed",sans-serif; color:var(--muted); text-align:right; }
-.pb-helm{ flex:none; width:40px; height:28px; display:flex; align-items:center; justify-content:center; }
-.pb-helm img{ max-width:40px; max-height:28px; }
+.pb-seed{ flex:none; width:22px; height:22px; border-radius:50%; background:var(--ink); color:var(--on-ink);
+  display:flex; align-items:center; justify-content:center; font:700 12px/1 "Roboto Condensed",sans-serif; }
+.pb-seed:empty{ background:transparent; }
+.pb-helm{ flex:none; width:50px; height:36px; display:flex; align-items:center; justify-content:center; }
+.pb-helm img{ max-width:50px; max-height:36px; }
 .pb-helm img.flip{ transform:scaleX(-1); }
 .pb-tbd{ font:700 13px/1 "Roboto Condensed",sans-serif; color:#CBBBA8; border:1px dashed #CBBBA8; border-radius:50%; width:24px; height:24px; margin:0 8px; }
 .pb-score{ flex:1; text-align:right; font:700 14px/1 "Roboto Condensed",sans-serif; color:var(--ink); }
@@ -1535,11 +1537,11 @@ a.rotc-nav-inactive:hover{ color:#8a7a6c99 !important; background:none !importan
 .pb-center{ flex:0 0 150px; margin:0 28px; position:relative; }
 .pb-center .pb-final{ position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); }
 .pb-game.is-final{ border:2px solid var(--accent); box-shadow:0 4px 14px rgba(42,24,16,.12); background:var(--card); }
-.pb-trophy{ position:absolute; left:50%; bottom:calc(50% + 56px); transform:translateX(-50%); height:150px; }
+.pb-trophy{ position:absolute; left:50%; bottom:calc(50% + 66px); transform:translateX(-50%); height:150px; }
 .pb-trophy img{ height:100%; width:auto; display:block; filter:drop-shadow(0 6px 10px rgba(42,24,16,.18)); }
-.pb-final-label{ position:absolute; left:0; right:0; bottom:calc(50% + 40px); text-align:center;
+.pb-final-label{ position:absolute; left:0; right:0; bottom:calc(50% + 50px); text-align:center;
   font:700 10px/1.2 "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.1em; color:var(--accent); }
-.pb-champion{ position:absolute; left:-10px; right:-10px; top:calc(50% + 44px); text-align:center;
+.pb-champion{ position:absolute; left:-10px; right:-10px; top:calc(50% + 54px); text-align:center;
   font:700 12px/1.25 "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.06em; color:var(--ink); }
 
 .pw-toilet{ display:flex; align-items:center; gap:14px; margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
