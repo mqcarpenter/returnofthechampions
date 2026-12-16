@@ -85,6 +85,28 @@ function rotc_playoff_week(): ?array {
         $rounds[$id] = mfl_normalize_list($detail['playoffBracket']['playoffRound'] ?? null);
     }
 
+    // A cached copy saved before MFL seeded the teams (seed but no
+    // franchise_id) can outlive its TTL: mfl_cached_get serves the stale
+    // file whenever a refresh fails. Seen live 2026-12-15: the
+    // Championship came back all "?" while the Toilet Bowl had its teams.
+    // Once ANY bracket has teams the regular season is over, so a
+    // seed-only bracket is stale: force one uncached re-fetch.
+    $seedOnly = fn(array $rs): bool => (bool) array_filter($rs, function ($r) {
+        foreach (mfl_normalize_list($r['playoffGame'] ?? null) as $g) {
+            foreach (['away', 'home'] as $k) {
+                if (isset($g[$k]['seed']) && empty($g[$k]['franchise_id'])) return true;
+            }
+        }
+        return false;
+    });
+    if (array_filter($rounds, fn($rs) => !$seedOnly($rs))) {
+        foreach ($rounds as $id => $rs) {
+            if (!$seedOnly($rs)) continue;
+            $detail = mfl_cached_get('playoffBracket', 0, ['BRACKET_ID' => $id]);
+            $rounds[$id] = mfl_normalize_list($detail['playoffBracket']['playoffRound'] ?? null) ?: $rs;
+        }
+    }
+
     // Current week: the latest round where some game has BOTH teams set.
     // MFL fills a round's teams only once the round before it is final,
     // so this flips to next week's matchups the moment this week is
