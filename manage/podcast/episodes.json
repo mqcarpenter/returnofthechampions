@@ -48,6 +48,18 @@
       "number": 3,
       "published": "2026-12-08T18:30:55-08:00",
       "guid": "rotc-podcast-c01643e8-a35a-4464-84bb-3f10897bea8e"
+    },
+    {
+      "slug": "ep04-playoff-primer",
+      "title": "Round One: The Playoff Primer",
+      "summary": "The playoffs are here. Max and Liz settle week fourteen's picks (dead even at three and three), recap the bonus week that set the bracket, and break down all four first-round games with the history, the key players and the injury worries, plus a quick look at the Urinal Cake Game.",
+      "file": "rotc-podcast-ep04-playoff-primer.mp3",
+      "bytes": 10740325,
+      "duration": 884,
+      "season": 2026,
+      "number": 4,
+      "published": "2026-12-15T21:00:01-05:00",
+      "guid": "rotc-podcast-cbe0387b-9822-4757-9aeb-c4e24c4e5e01"
     }
   ]
 }
