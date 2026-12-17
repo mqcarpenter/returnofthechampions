@@ -126,15 +126,49 @@ function rotc_lw_render_wire(array $state): void {
     <?php
 }
 
+/**
+ * Section header for a playoff-week bracket on the board: Playoffs, the
+ * Day Dream Believers consolation (marked as not the playoffs), the
+ * Toilet Bowl with its urinal cake, or 'other'.
+ */
+function rotc_lw_render_section_head(string $key, string $mflName): void {
+    $sections = [
+        '1'     => ['Playoffs', $mflName !== '' ? $mflName : 'ROTC Championship', 'is-playoff'],
+        '2'     => [$mflName !== '' ? $mflName : 'Day Dream Believers', 'Consolation bracket, not the playoffs', 'is-consolation'],
+        '3'     => [$mflName !== '' ? $mflName : 'Toilet Bowl', 'Loser takes the cake', 'is-toilet'],
+        'other' => ['Other games', '', ''],
+    ];
+    [$name, $note, $cls] = $sections[$key] ?? $sections['other'];
+    ?>
+    <div class="lw-section <?= $cls ?>">
+      <?php if ($key === '3' && function_exists('rotc_urinal_cake_svg')) echo rotc_urinal_cake_svg('lw-cake', 'lwCakeG'); ?>
+      <span class="lw-section-name"><?= htmlspecialchars($name) ?></span>
+      <?php if ($note !== ''): ?><span class="lw-section-note"><?= htmlspecialchars($note) ?></span><?php endif; ?>
+    </div>
+    <?php
+}
+
 /** One card per matchup. $highlightId pins the viewer's own franchise first. */
 function rotc_lw_render_cards(array $state, ?string $highlightId = null, string $base = ''): void {
-    $matchups = rotc_lw_sort_matchups($state['matchups'], $highlightId);
+    $matchups = rotc_lw_sort_matchups($state['matchups'], $highlightId,
+                                      empty($state['demo']) ? (int) ($state['week'] ?? 0) : 0);
+    $lastSection = null;
     foreach ($matchups as $i => $m):
         [$a, $b] = $m['sides'];
         $isMine = $highlightId !== null && ($a['id'] === $highlightId || $b['id'] === $highlightId);
+        // Playoff weeks: a header each time the bracket changes. The headers
+        // sit between cards, outside .lw-game, so the poll's by-index repaint
+        // (data-i) is unaffected.
+        $tag = $m['bracket'] ?? null;
+        $sectionKey = $tag['bracket'] ?? ($lastSection !== null ? 'other' : null);
+        if ($sectionKey !== null && $sectionKey !== $lastSection):
+            $lastSection = $sectionKey;
+            rotc_lw_render_section_head($sectionKey, $tag['name'] ?? '');
+        endif;
         ?>
         <article class="lw-game<?= $m['redzone'] ? ' redzone' : '' ?><?= $isMine ? ' mine' : '' ?>" data-i="<?= $i ?>">
           <?php if ($isMine): ?><div class="lw-mine-tag">Your matchup</div><?php endif; ?>
+          <?php if (($tag['round'] ?? '') !== ''): ?><div class="lw-round"><?= htmlspecialchars($tag['round']) ?></div><?php endif; ?>
           <div class="lw-row">
             <span class="lw-tm away<?= $m['margin'] < 0 ? ' trail' : '' ?>">
               <?= rotc_lw_helmet($a['id'], 'left') ?>

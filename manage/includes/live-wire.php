@@ -125,21 +125,36 @@ function rotc_lw_detect_big_plays(array $players, int $week): array {
 }
 
 /**
- * Pin the viewer's own matchup first, stable otherwise. Shared by the
- * server-rendered board (scores/live-scoring.php) and the JSON it polls
- * (api/live-wire.php) -- those two MUST agree on order, because the poll
- * repaints card N in place by array index. If only one side pinned the
- * viewer's matchup, card N would silently start showing a different
- * matchup's teams and players after the first poll.
+ * Order the board: in playoff weeks, by bracket (Playoffs, then Day Dream
+ * Believers, then Toilet Bowl, then anything else), and within that the
+ * viewer's own matchup first; stable otherwise. Each matchup gets a
+ * 'bracket' tag (null outside the playoffs) so the cards can draw section
+ * headers. Shared by the server-rendered board (scores/live-scoring.php,
+ * mobile/index.php) and the JSON it polls (api/live-wire.php) -- those
+ * MUST agree on order, because the poll repaints card N in place by
+ * array index. If only one side sorted, card N would silently start
+ * showing a different matchup's teams and players after the first poll.
+ * $week = 0 (e.g. the demo, which replays last season) skips the brackets.
  */
-function rotc_lw_sort_matchups(array $matchups, ?string $highlightId): array {
-    if ($highlightId !== null) {
-        usort($matchups, function ($x, $y) use ($highlightId) {
-            $mine = fn($m) => (int) ($m['sides'][0]['id'] === $highlightId
-                                  || $m['sides'][1]['id'] === $highlightId);
-            return $mine($y) <=> $mine($x);
-        });
+function rotc_lw_sort_matchups(array $matchups, ?string $highlightId, int $week = 0): array {
+    $labels = [];
+    if ($week > 0) {
+        try {
+            require_once __DIR__ . '/playoff-week.php';
+            $labels = rotc_playoff_game_labels($week);
+        } catch (Throwable $e) {
+            error_log('live-wire brackets: ' . $e->getMessage());
+        }
     }
+    $rank = ['1' => 0, '2' => 1, '3' => 2];
+    foreach ($matchups as &$m) {
+        $m['bracket'] = $labels ? ($labels[rotc_pair_key((string) $m['sides'][0]['id'], (string) $m['sides'][1]['id'])] ?? null) : null;
+    }
+    unset($m);
+    $mine = fn($m) => (int) ($highlightId !== null
+                            && ($m['sides'][0]['id'] === $highlightId || $m['sides'][1]['id'] === $highlightId));
+    $section = fn($m) => $labels ? ($rank[$m['bracket']['bracket'] ?? ''] ?? 3) : 0;
+    usort($matchups, fn($x, $y) => $section($x) <=> $section($y) ?: $mine($y) <=> $mine($x));
     return $matchups;
 }
 

@@ -50,7 +50,8 @@ try {
     // logged-in viewer's card index pointing at a different matchup than
     // what the page first rendered there.
     $myFranchiseId = function_exists('rotc_mfl_franchise_id') ? (rotc_mfl_franchise_id() ?: null) : null;
-    $state['matchups'] = rotc_lw_sort_matchups($state['matchups'], $myFranchiseId);
+    $state['matchups'] = rotc_lw_sort_matchups($state['matchups'], $myFranchiseId,
+                                               empty($state['demo']) ? (int) ($state['week'] ?? 0) : 0);
     echo json_encode(['live' => true] + $state);
 } catch (Throwable $e) {
     http_response_code(500);
