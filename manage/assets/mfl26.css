@@ -1550,3 +1550,19 @@ a.rotc-nav-inactive:hover{ color:#8a7a6c99 !important; background:none !importan
 .pw-toilet-body .pw-bracket-name{ margin-top:0; }
 .pw-toilet-games{ display:flex; flex-wrap:wrap; gap:10px; }
 .pb-game.is-toilet{ width:auto; min-width:170px; max-width:220px; }
+
+/* ---- Gameday: playoff-week sections (gameday.php) ----------- */
+/* Playoff games get the orange accent; Day Dream Believers is
+   visibly separate and muted; the Toilet Bowl carries its cake. */
+.gd-section + .gd-section{ margin-top:16px; padding-top:12px; border-top:1px solid var(--line); }
+.gd-section-head{ display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; margin:0 0 8px; }
+.gd-section-name{ font:700 13px/1.2 "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.05em; color:var(--ink); }
+.gd-section-note{ font-size:12px; color:var(--muted); }
+.gd-section.is-playoff .gd-section-name{ background:var(--accent); color:#fff; padding:3px 8px; border-radius:999px; }
+.gd-section.is-playoff .gd-matchup{ border-left:4px solid var(--accent) !important; }
+.gd-section.is-consolation .gd-section-name{ border:1px solid var(--line); padding:2px 8px; border-radius:999px; color:var(--ink-2); }
+.gd-section.is-consolation .gd-matchup{ background:var(--paper); border-style:dashed !important; }
+.gd-section.is-toilet .gd-section-name{ color:#B84A80; }
+.gd-section.is-toilet .gd-matchup{ border-left:4px solid #F48FBF !important; }
+.gd-cake{ flex:none; width:34px; height:34px; }
+.gd-round{ grid-column:1 / -1; font:700 10px/1 "Roboto Condensed",sans-serif; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }

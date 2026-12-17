@@ -201,3 +201,69 @@ function rotc_playoff_week(): ?array {
 
     return ($out['champ'] || $out['toilet']) ? $out : null;
 }
+
+const ROTC_PW_DAY_DREAM_ID = '2';
+
+/**
+ * Which bracket each of $week's games belongs to, for labelling the
+ * Gameday page. Keyed by the two franchise ids sorted and joined with
+ * "|" (so away/home order doesn't matter) => [
+ *   'bracket' => '1' (Championship) | '2' (Day Dream Believers) | '3' (Toilet Bowl),
+ *   'name'    => the bracket's MFL name,
+ *   'round'   => 'Quarterfinal' | 'Semifinal' | 'Final' | 'Round N' | '' (one-round bracket),
+ * ]. Empty outside the playoffs or if MFL can't be reached.
+ */
+function rotc_playoff_game_labels(int $week): array {
+    if ($week <= 0) return [];
+    $list = mfl_cached_get('playoffBrackets', 3600, []);
+    $out = [];
+    foreach (mfl_normalize_list($list['playoffBrackets']['playoffBracket'] ?? null) as $b) {
+        $id = (string) ($b['id'] ?? '');
+        if ($id === '') continue;
+        $detail = mfl_cached_get('playoffBracket', 600, ['BRACKET_ID' => $id]);
+        $rounds = mfl_normalize_list($detail['playoffBracket']['playoffRound'] ?? null);
+        $weeks = array_values(array_unique(array_map(fn($r) => (int) ($r['week'] ?? 0), $rounds)));
+        sort($weeks);
+        foreach ($rounds as $r) {
+            if ((int) ($r['week'] ?? 0) !== $week) continue;
+            $fromEnd = count($weeks) - 1 - (int) array_search($week, $weeks, true);
+            $round = count($weeks) < 2 ? '' : (['Final', 'Semifinal', 'Quarterfinal'][$fromEnd] ?? 'Round ' . (count($weeks) - $fromEnd));
+            foreach (mfl_normalize_list($r['playoffGame'] ?? null) as $g) {
+                $a = (string) ($g['away']['franchise_id'] ?? '');
+                $h = (string) ($g['home']['franchise_id'] ?? '');
+                if ($a === '' || $h === '') continue;
+                $out[rotc_pair_key($a, $h)] = ['bracket' => $id, 'name' => trim((string) ($b['name'] ?? '')), 'round' => $round];
+            }
+        }
+    }
+    return $out;
+}
+
+function rotc_pair_key(string $a, string $b): string {
+    return strcmp($a, $b) <= 0 ? "$a|$b" : "$b|$a";
+}
+
+/** The Toilet Bowl's urinal cake (drawn here, not a photo). $gradId must be unique on the page. */
+function rotc_urinal_cake_svg(string $class, string $gradId = 'pwCakeG'): string {
+    $holes = '';
+    // The little grid of holes (offset every other row), kept inside the top ellipse.
+    for ($row = 0; $row < 6; $row++) {
+        $y = 33 + $row * 11;
+        for ($col = 0; $col < 9; $col++) {
+            $x = 12 + $col * 12 + ($row % 2 ? 6 : 0);
+            $dx = ($x - 60) / 46; $dy = ($y - 60) / 33;
+            if ($dx * $dx + $dy * $dy > 1) continue;
+            $holes .= '<circle cx="' . $x . '" cy="' . $y . '" r="2.6" fill="#B84A80" opacity=".75"/>';
+        }
+    }
+    $g = htmlspecialchars($gradId);
+    return '<svg class="' . htmlspecialchars($class) . '" viewBox="0 0 120 120" role="img" aria-label="Urinal cake">'
+        . '<defs><radialGradient id="' . $g . '" cx="40%" cy="35%" r="70%">'
+        . '<stop offset="0" stop-color="#FFD3E6"/><stop offset=".6" stop-color="#F48FBF"/><stop offset="1" stop-color="#D9649E"/>'
+        . '</radialGradient></defs>'
+        . '<ellipse cx="60" cy="68" rx="52" ry="40" fill="#C2558B"/>'
+        . '<ellipse cx="60" cy="60" rx="52" ry="40" fill="url(#' . $g . ')"/>'
+        . $holes
+        . '<ellipse cx="42" cy="42" rx="14" ry="6" fill="#fff" opacity=".35" transform="rotate(-20 42 42)"/>'
+        . '</svg>';
+}

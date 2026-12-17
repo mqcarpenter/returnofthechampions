@@ -79,26 +79,7 @@ $toilet = $playoffWeek['toilet'];
 
   <?php if ($toilet): ?>
     <div class="pw-toilet">
-      <svg class="pw-cake" viewBox="0 0 120 120" role="img" aria-label="Urinal cake">
-        <defs>
-          <radialGradient id="pwCakeG" cx="40%" cy="35%" r="70%">
-            <stop offset="0" stop-color="#FFD3E6"/><stop offset=".6" stop-color="#F48FBF"/><stop offset="1" stop-color="#D9649E"/>
-          </radialGradient>
-        </defs>
-        <ellipse cx="60" cy="68" rx="52" ry="40" fill="#C2558B"/>
-        <ellipse cx="60" cy="60" rx="52" ry="40" fill="url(#pwCakeG)"/>
-        <?php
-        // The little grid of holes (offset every other row), kept inside the top ellipse.
-        for ($row = 0; $row < 6; $row++):
-          $y = 33 + $row * 11;
-          for ($col = 0; $col < 9; $col++):
-            $x = 12 + $col * 12 + ($row % 2 ? 6 : 0);
-            $dx = ($x - 60) / 46; $dy = ($y - 60) / 33;
-            if ($dx * $dx + $dy * $dy > 1) continue; ?>
-          <circle cx="<?= $x ?>" cy="<?= $y ?>" r="2.6" fill="#B84A80" opacity=".75"/>
-        <?php endfor; endfor; ?>
-        <ellipse cx="42" cy="42" rx="14" ry="6" fill="#fff" opacity=".35" transform="rotate(-20 42 42)"/>
-      </svg>
+      <?= rotc_urinal_cake_svg('pw-cake') ?>
       <div class="pw-toilet-body">
         <h3 class="pw-bracket-name"><?= htmlspecialchars($toilet['name']) ?><?php if ($toilet['title'] !== ''): ?> <span>for the <?= htmlspecialchars($toilet['title']) ?></span><?php endif; ?></h3>
         <div class="pw-toilet-games">

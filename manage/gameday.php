@@ -50,6 +50,7 @@ if (!$fetchError) {
     require_once __DIR__ . '/includes/player-hover.php'; // rotc_team_logo_img()
     require_once __DIR__ . '/includes/rotchist-db.php';
     require_once __DIR__ . '/includes/h2h-series.php';
+    require_once __DIR__ . '/includes/playoff-week.php';
 
     $franchises = mfl_franchises();
 
@@ -82,7 +83,28 @@ if (!$fetchError) {
         error_log('gameday h2h: ' . $e->getMessage());
         $h2hByPair = [];
     }
+
+    // Playoff weeks: tag each matchup with its bracket so the page can
+    // group them. Every game is still listed, Day Dream Believers
+    // included (it's off the front page, but its scores still count).
+    // Any failure leaves the page as one plain list, as in the regular season.
+    $bracketLabels = [];
+    try {
+        $bracketLabels = $week !== null ? rotc_playoff_game_labels((int) $week) : [];
+    } catch (Throwable $e) {
+        error_log('gameday brackets: ' . $e->getMessage());
+    }
 }
+$bracketLabels = $bracketLabels ?? [];
+
+// Section order and look for playoff weeks. 'other' catches any game
+// MFL lists that isn't in a bracket.
+const ROTC_GD_SECTIONS = [
+    '1'     => ['label' => 'Playoffs',            'note' => 'ROTC Championship',                 'class' => 'is-playoff'],
+    '2'     => ['label' => 'Day Dream Believers', 'note' => 'Consolation bracket, not the playoffs', 'class' => 'is-consolation'],
+    '3'     => ['label' => 'Toilet Bowl',         'note' => 'Loser takes the cake',              'class' => 'is-toilet'],
+    'other' => ['label' => 'Other games',         'note' => '',                                  'class' => ''],
+];
 
 const ROTC_NFL_TEAM_ABBR_DISPLAY = [
     'ARI' => 'ARI', 'ATL' => 'ATL', 'BAL' => 'BAL', 'BUF' => 'BUF', 'CAR' => 'CAR',
@@ -120,9 +142,40 @@ function rotc_gd_live_status(array $f): string {
             <h3 style="font-family:'Roboto Condensed',sans-serif;text-transform:uppercase;font-size:14px;letter-spacing:.05em;color:var(--muted);margin:0 0 8px;">League Matchups <a href="<?= $base ?>/scores/live-scoring" style="font-size:12px;font-weight:400;text-transform:none;">— full breakdown</a></h3>
             <?php if (!$matchups): ?>
               <p style="color:var(--muted);font-size:13px;">No live scoring for this week yet — check back once games are underway.</p>
-            <?php else: ?>
+            <?php else:
+              // Group by bracket in playoff weeks; one untitled group otherwise.
+              $groups = [];
+              foreach ($matchups as $m) {
+                  $ids = array_map(fn($t) => (string) ($t['id'] ?? ''), mfl_normalize_list($m['franchise'] ?? null));
+                  $tag = count($ids) === 2 ? ($bracketLabels[rotc_pair_key($ids[0], $ids[1])] ?? null) : null;
+                  $key = $bracketLabels ? ($tag['bracket'] ?? 'other') : 'all';
+                  if (!isset($groups[$key])) $groups[$key] = ['tag' => $tag, 'games' => []];
+                  $groups[$key]['games'][] = ['m' => $m, 'round' => $tag['round'] ?? ''];
+              }
+              // PHP turns the '1'/'2'/'3' keys into ints, so compare as strings.
+              $rank = array_flip(array_map('strval', array_keys(ROTC_GD_SECTIONS)));
+              uksort($groups, fn($a, $b) => ($rank[(string) $a] ?? 99) <=> ($rank[(string) $b] ?? 99));
+            ?>
+              <?php foreach ($groups as $gKey => $group):
+                $gKey = (string) $gKey;
+                $sec = ROTC_GD_SECTIONS[$gKey] ?? null;
+                $bracketName = (string) ($group['tag']['name'] ?? '');
+                // Playoffs keeps its own heading with MFL's bracket name as the note;
+                // the other two use MFL's name ("Day Dream Believers", "Toilet Bowl").
+                $secName = $sec ? ($gKey !== '1' && $bracketName !== '' ? $bracketName : $sec['label']) : null;
+                $secNote = $sec ? ($gKey === '1' && $bracketName !== '' ? $bracketName : $sec['note']) : '';
+              ?>
+              <section class="gd-section <?= $sec ? $sec['class'] : '' ?>">
+                <?php if ($sec): ?>
+                  <div class="gd-section-head">
+                    <?php if ($gKey === '3'): ?><?= rotc_urinal_cake_svg('gd-cake', 'gdCakeG') ?><?php endif; ?>
+                    <span class="gd-section-name"><?= htmlspecialchars($secName) ?></span>
+                    <?php if ($secNote !== ''): ?><span class="gd-section-note"><?= htmlspecialchars($secNote) ?></span><?php endif; ?>
+                  </div>
+                <?php endif; ?>
               <div style="display:flex;flex-direction:column;gap:8px;">
-                <?php foreach ($matchups as $m):
+                <?php foreach ($group['games'] as $entry):
+                  $m = $entry['m'];
                   $teams = mfl_normalize_list($m['franchise'] ?? null);
                   $away = null; $home = null;
                   foreach ($teams as $t) { if (($t['isHome'] ?? '0') === '1') $home = $t; else $away = $t; }
@@ -132,7 +185,10 @@ function rotc_gd_live_status(array $f): string {
                   $homeHelmet = $homeId ? rotc_helmet_src($homeId, 'right') : null;
                   $h2h = $h2hByPair[$awayId . '|' . $homeId] ?? null;
                 ?>
-                  <div style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;">
+                  <div class="gd-matchup" style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;">
+                    <?php if ($entry['round'] !== ''): ?>
+                      <div class="gd-round"><?= htmlspecialchars($entry['round']) ?></div>
+                    <?php endif; ?>
                     <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                       <?php if ($awayHelmet): ?><img src="<?= htmlspecialchars($awayHelmet) ?>" alt="" width="24" height="24" style="border-radius:50%;flex:0 0 auto;<?= rotc_helmet_flip($awayId, 'left') ? 'transform:scaleX(-1);' : '' ?>"><?php endif; ?>
                       <span style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><?= htmlspecialchars($franchises[$awayId]['abbrev'] ?? $awayId) ?><?php if (!empty($h2h['a_rec'])): ?> <span style="color:var(--muted);font-size:11px;">(<?= htmlspecialchars($h2h['a_rec']) ?>)</span><?php endif; ?></span>
@@ -150,6 +206,8 @@ function rotc_gd_live_status(array $f): string {
                   </div>
                 <?php endforeach; ?>
               </div>
+              </section>
+              <?php endforeach; ?>
             <?php endif; ?>
           </div>
 
