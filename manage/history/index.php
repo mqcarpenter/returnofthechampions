@@ -52,7 +52,8 @@ function rotchist_table(array $cols, array $rows, string $emptyMsg = 'No data ye
         $pid = ($activeSet !== null && isset($row[$playerIdKey]) && $row[$playerIdKey] !== '') ? (string) $row[$playerIdKey] : null;
         $isActivePlayer = $pid !== null && isset($activeSet[$pid]);
         $isRetiredPlayer = $pid !== null && !$isActivePlayer;
-        $rowClass = ($i % 2 === 0 ? 'odd' : 'even') . ($isLatest ? ' rotc-history-row-latest' : '') . ($isActivePlayer ? ' rotc-player-active' : '');
+        $rowClass = ($i % 2 === 0 ? 'odd' : 'even') . ($isLatest ? ' rotc-history-row-latest' : '') . ($isActivePlayer ? ' rotc-player-active' : '')
+            . (!empty($row['_row_class']) ? ' ' . $row['_row_class'] : '');
         echo '<tr class="' . $rowClass . '">';
         foreach ($keys as $j => $key) {
             $val = htmlspecialchars((string) ($row[$key] ?? ''));
@@ -66,6 +67,8 @@ function rotchist_table(array $cols, array $rows, string $emptyMsg = 'No data ye
             if ($isLatest && $j === 0) {
                 $val = '<span class="rotc-history-crown" title="Set in ' . (int) $highlightSeason . '">👑</span> ' . $val;
             }
+            // _lead_html: trusted markup built by this page (title trophies).
+            if ($j === 0 && !empty($row['_lead_html'])) $val = $row['_lead_html'] . $val;
             echo '<td>' . $val . '</td>';
         }
         echo '</tr>';
@@ -283,12 +286,144 @@ function rotc_player_all_boards(PDO $db): array {
 }
 
 /**
+ * Championship rosters: every player on the champion's roster for the title
+ * game, started or benched. The champion comes from the Hall of Fame list
+ * (MFL brackets 2017+, the league's champions page before that); the title
+ * game is the champion's last playoff game that season, and it must be a
+ * win, so a bad name match can never pin a title on the wrong roster.
+ * 2004+ only: MFL holds no rosters for 1999-2003.
+ *
+ * Returns ['titles' => [season => ['team', 'week', 'mfl_id']],
+ *          'players' => [player_id => [season => ['team', 'week', 'mfl_id', 'started']]],
+ *          'meta' => [player_id => ['player_name', 'position']]]
+ */
+function rotc_championship_rosters(PDO $db): array {
+    static $memo = null;
+    if ($memo !== null) return $memo;
+    $empty = ['titles' => [], 'players' => [], 'meta' => []];
+    if (!defined('MFL_YEAR') || !defined('MFL_LEAGUE_ID')) return $memo = $empty;
+    try {
+        require_once __DIR__ . '/../includes/mfl-api.php';
+        require_once __DIR__ . '/../includes/hall-of-fame.php';
+        $cacheKey = 'history-champ-rosters-v1-' . MFL_LEAGUE_ID;
+        $cached = empty($_GET['refresh']) ? rotc_derived_cache_get($cacheKey, 21600) : null;
+        if (is_array($cached) && isset($cached['titles'])) return $memo = $cached;
+
+        // That season's own team name first; the franchise's current name
+        // only if no team carried that name then.
+        $bySeasonName = $db->prepare("SELECT DISTINCT mfl_franchise_id FROM rotchist_mfl_franchises
+            WHERE season = :s AND LOWER(TRIM(franchise_name)) = :n");
+        $byCurrentName = $db->prepare("SELECT DISTINCT mf.mfl_franchise_id FROM rotchist_mfl_franchises mf
+            JOIN rotchist_franchises rf ON rf.id = mf.franchise_id
+            WHERE mf.season = :s AND LOWER(TRIM(rf.current_name)) = :n");
+        $lastGame = $db->prepare("
+            SELECT week, CASE WHEN franchise1_mfl_id = :m1 THEN franchise1_result ELSE franchise2_result END AS result
+            FROM rotchist_mfl_games
+            WHERE season = :s AND is_playoff = 1 AND (franchise1_mfl_id = :m2 OR franchise2_mfl_id = :m3)
+            ORDER BY week DESC LIMIT 1");
+        $t = ROTC_PG_TEAM;
+        $roster = $db->prepare("
+            SELECT pg.player_id, p.name AS player_name, p.position, MAX($t) AS fantasy_team,
+                   MAX(CASE WHEN pg.status = 'starter' THEN 1 ELSE 0 END) AS started
+            FROM rotchist_mfl_player_games pg
+            JOIN rotchist_mfl_players p ON p.id = pg.player_id
+            LEFT JOIN rotchist_franchises rf ON rf.id = pg.franchise_id
+            LEFT JOIN rotchist_mfl_franchises mf ON mf.season = pg.season AND mf.mfl_franchise_id = pg.franchise_mfl_id
+            WHERE pg.season = :s AND pg.week = :w AND pg.franchise_mfl_id = :m
+            GROUP BY pg.player_id, p.name, p.position");
+
+        $out = $empty;
+        foreach (rotc_hall_of_fame_champions(2004, (int) MFL_YEAR) as $c) {
+            $yr = (int) $c['year'];
+            $mflId = $c['championId'] ?? null;
+            if ($mflId === null) {
+                $n = strtolower(trim((string) ($c['championName'] ?? '')));
+                $bySeasonName->execute(['s' => $yr, 'n' => $n]);
+                $ids = $bySeasonName->fetchAll(PDO::FETCH_COLUMN);
+                if (!$ids) {
+                    $byCurrentName->execute(['s' => $yr, 'n' => $n]);
+                    $ids = $byCurrentName->fetchAll(PDO::FETCH_COLUMN);
+                }
+                if (count($ids) !== 1) { error_log("champ rosters: $yr '" . $c['championName'] . "' matched " . count($ids) . ' franchises'); continue; }
+                $mflId = (string) $ids[0];
+            }
+            $lastGame->execute(['s' => $yr, 'm1' => $mflId, 'm2' => $mflId, 'm3' => $mflId]);
+            $g = $lastGame->fetch();
+            if (!$g || $g['result'] !== 'W') { error_log("champ rosters: $yr $mflId has no won title game"); continue; }
+            $wk = (int) $g['week'];
+            $roster->execute(['s' => $yr, 'w' => $wk, 'm' => $mflId]);
+            $team = null;
+            foreach ($roster->fetchAll() as $r) {
+                $pid = (string) $r['player_id'];
+                $team = (string) $r['fantasy_team'];
+                $out['players'][$pid][$yr] = ['team' => $team, 'week' => $wk, 'mfl_id' => (string) $mflId, 'started' => (bool) $r['started']];
+                $out['meta'][$pid] = ['player_name' => $r['player_name'], 'position' => (string) ($r['position'] ?? '')];
+            }
+            if ($team !== null) $out['titles'][$yr] = ['team' => $team, 'week' => $wk, 'mfl_id' => (string) $mflId];
+        }
+        // Cache only a complete set: a season missing because MFL was down
+        // (rate limit) must be retried, not remembered for hours.
+        $missing = array_diff(range(2004, (int) MFL_YEAR - 1), array_keys($out['titles']));
+        if ($missing) error_log('champ rosters: no title roster for ' . implode(',', $missing));
+        else rotc_derived_cache_set($cacheKey, $out);
+        return $memo = $out;
+    } catch (Throwable $e) {
+        error_log('champ rosters: ' . $e->getMessage());
+        return $memo = $empty;
+    }
+}
+
+/**
+ * "Most Championship Rosters" board for each position key the other boards
+ * use ('ALL', 'QB', ...). Most titles first; ties go to more title-game
+ * starts, then the most recent title.
+ */
+function rotc_championship_board(array $champ, array $positionKeys, int $n = 25): array {
+    $list = [];
+    foreach ($champ['players'] as $pid => $seasons) {
+        ksort($seasons);
+        $m = $champ['meta'][$pid];
+        $list[] = ['player_id' => (string) $pid, 'player_name' => $m['player_name'], 'position' => $m['position'],
+            'titles' => count($seasons), 'started' => count(array_filter($seasons, fn($x) => $x['started'])),
+            'last' => max(array_keys($seasons)), 'seasons' => $seasons];
+    }
+    usort($list, fn($a, $b) => [$b['titles'], $b['started'], $b['last']] <=> [$a['titles'], $a['started'], $a['last']]);
+    $boards = [];
+    foreach ($positionKeys as $pos) {
+        $rows = $pos === 'ALL' ? $list : array_values(array_filter($list, fn($r) => $r['position'] === $pos));
+        $rows = rotc_player_rows(array_slice($rows, 0, $n));
+        // Competition rank on title count: 4, 4, 3 -> 1, 1, 3.
+        foreach ($rows as $i => &$r) $r['rank'] = ($i > 0 && $rows[$i - 1]['titles'] === $r['titles']) ? $rows[$i - 1]['rank'] : $i + 1;
+        unset($r);
+        $boards[$pos] = $rows;
+    }
+    return $boards;
+}
+
+/** Small gold trophy. Solid = started the title game; outline = on the bench. */
+function rotc_trophy_svg(int $px = 14, bool $solid = true): string {
+    $fill = $solid ? 'currentColor' : 'none';
+    return '<svg class="rotc-trophy" width="' . $px . '" height="' . $px . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+        . '<path d="M7 3h10v5a5 5 0 0 1-10 0V3z" fill="' . $fill . '" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'
+        . '<path d="M7 5H4v1.5A3.5 3.5 0 0 0 7.5 10M17 5h3v1.5A3.5 3.5 0 0 1 16.5 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+        . '<path d="M12 13v4M8 21h8M9.5 17h5l.5 4h-6z" fill="' . $fill . '" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+}
+
+/** Tooltip text for one title, e.g. "2007 champion · Angels of Harlem · started the final". */
+function rotc_title_tip(int $yr, array $t): string {
+    return $yr . ' champion · ' . $t['team'] . ' · ' . ($t['started'] ? 'started the final' : 'on the bench for the final');
+}
+
+/**
  * One player's ROTC history from their weekly rows (oldest first, one row
  * per team-week): career line, STINTS (a new row every time the player
  * changes team, so two separate spells with one franchise stay separate),
  * seasons, best games. Stints and seasons come back newest first.
+ * $titles: this player's championship rosters (season => [week, mfl_id, ...]
+ * from rotc_championship_rosters()); the stint holding that title-game week
+ * gets it in 'titles'.
  */
-function rotc_player_profile(array $weeks): array {
+function rotc_player_profile(array $weeks, array $titles = []): array {
     $fmt = fn(float $x): string => number_format($x, 2, '.', '');
     $blank = fn(): array => ['weeks' => 0, 'starts' => 0, 'points' => 0.0, 'best' => null, 'bench_points' => 0.0];
     $add = function (array &$a, array $w): void {
@@ -314,10 +449,12 @@ function rotc_player_profile(array $weeks): array {
         $add($career, $w); $teams[$team] = true;
         if ($cur === null || $cur['fantasy_team'] !== $team) {
             if ($cur !== null) $stints[] = $cur;
-            $cur = ['fantasy_team' => $team, 's_yr' => $yr, 's_wk' => $wk] + $blank();
+            $cur = ['fantasy_team' => $team, 's_yr' => $yr, 's_wk' => $wk, 'titles' => []] + $blank();
         }
         $cur['e_yr'] = $yr; $cur['e_wk'] = $wk;
         $add($cur, $w);
+        $tt = $titles[$yr] ?? null;
+        if ($tt && $tt['week'] === $wk && (string) ($w['franchise_mfl_id'] ?? '') === $tt['mfl_id']) $cur['titles'][$yr] = $tt;
         if (!isset($seasons[$yr])) $seasons[$yr] = ['season' => $yr, 'team_list' => []] + $blank();
         $seasons[$yr]['team_list'][$team] = true;
         $add($seasons[$yr], $w);
@@ -930,14 +1067,28 @@ if (!$fetchError) {
             // collapsed), oldest first; everything below is built from it.
             $t = ROTC_PG_TEAM;
             $st = $db->prepare("
-                SELECT pg.season, pg.week, pg.is_playoff, $t AS fantasy_team, pg.status, pg.score
+                SELECT pg.season, pg.week, pg.is_playoff, pg.franchise_mfl_id, $t AS fantasy_team, pg.status, pg.score
                 FROM " . rotc_pg_weeks_sql('player_id = :id') . " pg
                 LEFT JOIN rotchist_franchises rf ON rf.id = pg.franchise_id
                 LEFT JOIN rotchist_mfl_franchises mf ON mf.season = pg.season AND mf.mfl_franchise_id = pg.franchise_mfl_id
                 ORDER BY pg.season, pg.week");
             $st->execute(['id' => $plId]);
             $weeks = $st->fetchAll();
-            $plPlayer += rotc_player_profile($weeks);
+            $plPlayer['titles'] = rotc_championship_rosters($db)['players'][$plId] ?? [];
+            ksort($plPlayer['titles']);
+            $plPlayer += rotc_player_profile($weeks, $plPlayer['titles']);
+            // By Fantasy Team: a stint that won a title gets a gold row with
+            // its trophies in front of the team name.
+            foreach ($plPlayer['by_team'] as &$stint) {
+                if (!$stint['titles']) continue;
+                $stint['_row_class'] = 'rotc-row-champ';
+                $lead = '';
+                foreach ($stint['titles'] as $yr => $tt) {
+                    $lead .= '<span class="rotc-title-tag" title="' . htmlspecialchars(rotc_title_tip($yr, $tt)) . '">' . rotc_trophy_svg(13, $tt['started']) . $yr . '</span>';
+                }
+                $stint['_lead_html'] = $lead;
+            }
+            unset($stint);
 
             // Photo + bio, same source as the hover cards (ESPN headshot via
             // the espn_id on MFL's DETAILS=1 record). One small PLAYERS=<id>
@@ -1078,6 +1229,13 @@ $histActivePanel = ($h2hTeamA && $h2hTeamB) ? 'hist-h2h'
                     <?php if ($plActive && function_exists('rotc_team_logo_img')) echo rotc_team_logo_img($plPlayer['nfl_team'] ?: null, 18); ?>
                     <?= htmlspecialchars(implode(' · ', array_filter(array_merge([$plActive ? (string) $plPlayer['nfl_team'] : ''], $plPlayer['bio'] ?? [])))) ?>
                   </div>
+                  <?php if (!empty($plPlayer['titles'])): ?>
+                    <div class="rotc-pcard-titles" aria-label="Championship rosters">
+                      <?php foreach ($plPlayer['titles'] as $yr => $tt): ?>
+                        <span class="rotc-pcard-title<?= $tt['started'] ? '' : ' is-bench' ?>" title="<?= htmlspecialchars(rotc_title_tip($yr, $tt)) ?>"><?= rotc_trophy_svg(14, $tt['started']) ?><?= (int) $yr ?></span>
+                      <?php endforeach; ?>
+                    </div>
+                  <?php endif; ?>
                   <?php if ($c): ?>
                     <div class="rotc-pcard-stats">
                       <div><b><?= htmlspecialchars($c['span']) ?></b><span>Seasons</span></div>
@@ -1120,10 +1278,34 @@ $histActivePanel = ($h2hTeamA && $h2hTeamB) ? 'hist-h2h'
           <?php endif; ?>
           <?php
           $plLink = ['player_name' => 'player_id'];
+          $plActiveSet = rotc_active_player_set();
+          $plChampBoards = $db ? rotc_championship_board(rotc_championship_rosters($db), array_keys($plBoards)) : [];
           foreach ($plBoards as $pos => $b):
               $showPos = $pos === 'ALL';
           ?>
             <div class="rotc-pos-block" data-pos="<?= htmlspecialchars($pos) ?>"<?= $pos === 'ALL' ? '' : ' hidden' ?>>
+              <?php $cb = $plChampBoards[$pos] ?? []; if ($cb): ?>
+                <h3>Most Championship Rosters</h3>
+                <p class="rotc-player-legend">On the champion's roster for the title game, started or not, 2004&ndash;present. <span class="rotc-tc-key"><?= rotc_trophy_svg(13, true) ?> started the final</span> <span class="rotc-tc-key"><?= rotc_trophy_svg(13, false) ?> on the bench</span></p>
+                <ol class="rotc-trophy-case">
+                  <?php foreach ($cb as $r): $isAct = $plActiveSet !== null && isset($plActiveSet[$r['player_id']]); ?>
+                    <li class="<?= $isAct ? 'rotc-player-active' : '' ?>">
+                      <span class="rotc-tc-rank"><?= (int) $r['rank'] ?></span>
+                      <span class="rotc-tc-who">
+                        <a href="?player=<?= rawurlencode($r['player_id']) ?>#hist-players"><?= htmlspecialchars($r['player_name']) ?></a>
+                        <?php if ($showPos && $r['position'] !== ''): ?><span class="rotc-tc-pos"><?= htmlspecialchars($r['position'] === 'PK' ? 'K' : ($r['position'] === 'Def' ? 'DEF' : $r['position'])) ?></span><?php endif; ?>
+                        <?php if ($plActiveSet !== null && !$isAct): ?><span class="rotc-ret-pill" title="Retired">RET</span><?php endif; ?>
+                      </span>
+                      <span class="rotc-tc-cups">
+                        <?php foreach ($r['seasons'] as $yr => $tt): ?>
+                          <span class="rotc-tc-cup<?= $tt['started'] ? '' : ' is-bench' ?>" title="<?= htmlspecialchars(rotc_title_tip($yr, $tt)) ?>"><?= rotc_trophy_svg(22, $tt['started']) ?><i>&rsquo;<?= htmlspecialchars(substr((string) $yr, 2)) ?></i></span>
+                        <?php endforeach; ?>
+                      </span>
+                      <span class="rotc-tc-n"><?= (int) $r['titles'] ?></span>
+                    </li>
+                  <?php endforeach; ?>
+                </ol>
+              <?php endif; ?>
               <h3>Career Points</h3>
               <?php rotchist_table(['player_name' => 'Player'] + ($showPos ? ['position' => 'Pos'] : []) + ['span' => 'Seasons', 'teams' => 'ROTC Teams', 'starts' => 'Starts', 'points' => 'Points', 'avg' => 'Avg', 'best' => 'Best'], $b['career'], 'No data yet.', null, $plLink); ?>
               <h3>Best Career Average (min. 30 starts)</h3>

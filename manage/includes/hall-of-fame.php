@@ -76,6 +76,9 @@ function rotc_hof_champion_for_year(int $year): ?array {
     }
 
     $bracketsRaw = mfl_cached_get_year('playoffBrackets', $year, $ttl, []);
+    // A failed fetch (e.g. MFL's 429 rate limit) is not "no bracket": don't
+    // cache it, or the season's champion vanishes for a week.
+    if ($bracketsRaw === null) return null;
     $brackets = mfl_normalize_list($bracketsRaw['playoffBrackets']['playoffBracket'] ?? null);
 
     $title = null;
