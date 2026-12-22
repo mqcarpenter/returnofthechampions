@@ -74,6 +74,12 @@ if ($hasConfig) {
     // so the page still has real data to render.
 
     $recap = rotc_weekly_recap_article($recapYear, $recapWeek);
+    // The week just ended but MFL hasn't posted its scores yet: keep showing
+    // last week's recap until it does (rechecked on every load).
+    if (!$recap && $current && $recapWeek > 1) {
+        $recapWeek--;
+        $recap = rotc_weekly_recap_article($recapYear, $recapWeek);
+    }
 
     $allNflWeeks = rotc_nfl_schedule_all_weeks($recapYear, 1800);
     if (isset($allNflWeeks[$recapWeek])) {

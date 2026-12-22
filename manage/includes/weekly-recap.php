@@ -377,6 +377,33 @@ function rotc_build_positional_week_ranks(array $weekScores, array $positionMap)
     return $ranks;
 }
 
+/**
+ * MFL posts a finished week's scores some hours after its last game (later
+ * still in the playoffs). Until then weeklyResults has the matchups with every
+ * score at 0 and playerScores is all zeros. Data like that must never be
+ * cached as the week's result, or the recap shows 0.00-0.00 for a day.
+ */
+function rotc_recap_results_posted($raw): bool {
+    foreach (mfl_normalize_list($raw['weeklyResults']['matchup'] ?? null) as $m) {
+        foreach (mfl_normalize_list($m['franchise'] ?? null) as $side) {
+            if ((float) ($side['score'] ?? 0) > 0) return true;
+        }
+    }
+    return false;
+}
+function rotc_recap_player_scores_posted($raw): bool {
+    foreach (mfl_normalize_list($raw['playerScores']['playerScore'] ?? null) as $row) {
+        if ((float) ($row['score'] ?? 0) != 0) return true;
+    }
+    return false;
+}
+function rotc_recap_article_scored(?array $article): bool {
+    foreach ($article['games'] ?? [] as $g) {
+        if ((float) ($g['a']['score'] ?? 0) > 0 || (float) ($g['b']['score'] ?? 0) > 0) return true;
+    }
+    return false;
+}
+
 function rotc_weekly_recap_article(int $year, int $week): ?array {
     static $mem = [];
     $memKey = $year . ':' . $week;
@@ -385,7 +412,7 @@ function rotc_weekly_recap_article(int $year, int $week): ?array {
     $ttl = ($year < (int) MFL_YEAR) ? 604800 : 86400;
     $cacheKey = 'weekly-recap-' . MFL_LEAGUE_ID . '-' . $year . '-' . $week;
     $cached = rotc_derived_cache_get($cacheKey, $ttl);
-    if (is_array($cached)) {
+    if (is_array($cached) && rotc_recap_article_scored($cached)) {
         $mem[$memKey] = $cached;
         return $cached;
     }
@@ -393,17 +420,18 @@ function rotc_weekly_recap_article(int $year, int $week): ?array {
     // Prefetch every MFL call this week's recap needs in a single parallel wave.
     mfl_prefetch([
         ['type' => 'league',          'year' => (int) MFL_YEAR, 'ttl' => 86400, 'params' => []],
-        ['type' => 'weeklyResults',   'year' => $year, 'ttl' => $ttl, 'params' => ['W' => $week]],
+        ['type' => 'weeklyResults',   'year' => $year, 'ttl' => $ttl, 'params' => ['W' => $week], 'isValid' => 'rotc_recap_results_posted'],
         ['type' => 'leagueStandings', 'year' => $year, 'ttl' => $ttl, 'params' => ['ALL' => 1]],
         ['type' => 'schedule',        'year' => $year, 'ttl' => $ttl, 'params' => ['W' => $week + 1]],
-        ['type' => 'playerScores',    'year' => $year, 'ttl' => $ttl, 'params' => ['W' => $week, 'COUNT' => 3000]],
+        ['type' => 'playerScores',    'year' => $year, 'ttl' => $ttl, 'params' => ['W' => $week, 'COUNT' => 3000], 'isValid' => 'rotc_recap_player_scores_posted'],
         ['type' => 'players',         'year' => $year, 'ttl' => ($year < (int) MFL_YEAR) ? 604800 : 43200, 'params' => ['DETAILS' => 1], 'includeLeague' => false],
     ]);
 
     $franchises = mfl_franchises();
-    $raw = mfl_cached_get_year('weeklyResults', $year, $ttl, ['W' => $week]);
+    $raw = mfl_cached_get_year('weeklyResults', $year, $ttl, ['W' => $week], true, 'rotc_recap_results_posted');
     $matchups = mfl_normalize_list($raw['weeklyResults']['matchup'] ?? null);
     if (!$matchups) {
+        // Also the "scores not posted yet" case: the validator turns that into null.
         $mem[$memKey] = null;
         return null;
     }
@@ -426,7 +454,7 @@ function rotc_weekly_recap_article(int $year, int $week): ?array {
 
     $positionMap = rotc_player_position_map($year);
     $weekScores = [];
-    $scoresRaw = mfl_cached_get_year('playerScores', $year, $ttl, ['W' => $week, 'COUNT' => 3000]);
+    $scoresRaw = mfl_cached_get_year('playerScores', $year, $ttl, ['W' => $week, 'COUNT' => 3000], true, 'rotc_recap_player_scores_posted');
     foreach (mfl_normalize_list($scoresRaw['playerScores']['playerScore'] ?? null) as $row) {
         if (!empty($row['id']) && $row['score'] !== '') $weekScores[$row['id']] = (float) $row['score'];
     }
@@ -557,6 +585,10 @@ function rotc_weekly_recap_article(int $year, int $week): ?array {
     unset($g);
 
     $article = ['year' => $year, 'week' => $week, 'games' => $games];
+    if (!rotc_recap_article_scored($article)) {
+        $mem[$memKey] = null;
+        return null;
+    }
     rotc_derived_cache_set($cacheKey, $article);
     $mem[$memKey] = $article;
     return $article;
@@ -577,9 +609,9 @@ function rotc_recap_prefetch_weeks(int $year, int $throughWeek): void {
         if (rotc_derived_cache_get('weekly-recap-' . MFL_LEAGUE_ID . '-' . $year . '-' . $w, $ttl) !== null) {
             continue;
         }
-        $reqs[] = ['type' => 'weeklyResults', 'year' => $year, 'ttl' => $ttl, 'params' => ['W' => $w]];
+        $reqs[] = ['type' => 'weeklyResults', 'year' => $year, 'ttl' => $ttl, 'params' => ['W' => $w], 'isValid' => 'rotc_recap_results_posted'];
         $reqs[] = ['type' => 'schedule',      'year' => $year, 'ttl' => $ttl, 'params' => ['W' => $w + 1]];
-        $reqs[] = ['type' => 'playerScores',  'year' => $year, 'ttl' => $ttl, 'params' => ['W' => $w, 'COUNT' => 3000]];
+        $reqs[] = ['type' => 'playerScores',  'year' => $year, 'ttl' => $ttl, 'params' => ['W' => $w, 'COUNT' => 3000], 'isValid' => 'rotc_recap_player_scores_posted'];
     }
     mfl_prefetch($reqs);
 }
@@ -588,7 +620,9 @@ function rotc_season_top_games(int $year, int $throughWeek, int $limit = 4): arr
     $ttl = ($year < (int) MFL_YEAR) ? 604800 : 86400;
     $cacheKey = 'season-top-games-' . MFL_LEAGUE_ID . '-' . $year . '-' . $throughWeek . '-' . $limit;
     $cached = rotc_derived_cache_get($cacheKey, $ttl);
-    if (is_array($cached)) return $cached;
+    // A list saved while a week still had 0-0 placeholder scores is rebuilt.
+    $unscored = function ($g) { return (float) ($g['a']['score'] ?? 0) + (float) ($g['b']['score'] ?? 0) <= 0; };
+    if (is_array($cached) && !array_filter($cached, $unscored)) return $cached;
 
     rotc_recap_prefetch_weeks($year, $throughWeek);
     $all = [];
@@ -615,7 +649,8 @@ function rotc_recap_archive_weeks(int $year, int $throughWeek): array {
     $ttl = ($year < (int) MFL_YEAR) ? 604800 : 86400;
     $cacheKey = 'recap-archive-weeks-' . MFL_LEAGUE_ID . '-' . $year . '-' . $throughWeek;
     $cached = rotc_derived_cache_get($cacheKey, $ttl);
-    if (is_array($cached)) return $cached;
+    $unscored = function ($r) { return (float) ($r['winner']['score'] ?? 0) <= 0; };
+    if (is_array($cached) && !array_filter($cached, $unscored)) return $cached;
 
     rotc_recap_prefetch_weeks($year, $throughWeek);
     $out = [];

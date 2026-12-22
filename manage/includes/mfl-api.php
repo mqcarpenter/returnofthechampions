@@ -158,7 +158,9 @@ function mfl_cached_get_year(string $type, int $year, int $ttlSeconds, array $pa
     $cacheFile = mfl_cache_dir() . '/' . $cacheKey . '.json';
     if ($ttlSeconds > 0 && is_file($cacheFile) && (time() - filemtime($cacheFile)) < $ttlSeconds) {
         $cached = json_decode((string) @file_get_contents($cacheFile), true);
-        if (is_array($cached)) {
+        // A copy that fails the validator (e.g. a week saved before MFL posted
+        // its scores) is not served, even while it's "fresh": fetch again.
+        if (is_array($cached) && ($isValid === null || $isValid($cached))) {
             $mem[$cacheKey] = $cached;
             return $cached;
         }
@@ -177,7 +179,7 @@ function mfl_cached_get_year(string $type, int $year, int $ttlSeconds, array $pa
     } elseif (is_file($cacheFile)) {
         // MFL call failed but we have a stale copy -- serve it rather than nothing.
         $stale = json_decode((string) @file_get_contents($cacheFile), true);
-        if (is_array($stale)) {
+        if (is_array($stale) && ($isValid === null || $isValid($stale))) {
             $mem[$cacheKey] = $stale;
             return $stale;
         }
@@ -216,7 +218,9 @@ function mfl_prefetch(array $requests, int $maxConcurrency = 4): void {
 
         $file = $dir . '/' . $key . '.json';
         if ($ttl > 0 && is_file($file) && ($now - filemtime($file)) < $ttl) {
-            continue;
+            if ($isValid === null) continue;
+            $fresh = json_decode((string) @file_get_contents($file), true);
+            if (is_array($fresh) && $isValid($fresh)) continue;
         }
         $todo[$key] = [
             'key'           => $key,
