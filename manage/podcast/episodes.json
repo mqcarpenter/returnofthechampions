@@ -60,6 +60,18 @@
       "number": 4,
       "published": "2026-12-15T21:00:01-05:00",
       "guid": "rotc-podcast-cbe0387b-9822-4757-9aeb-c4e24c4e5e01"
+    },
+    {
+      "slug": "ep05-semifinals",
+      "title": "The Semifinals: Allen vs Allen",
+      "summary": "Max and Liz settle a rough week fifteen (both one and three, still tied), then dig into both semifinals: the Mendoza question for Samurai, the SilverBacks' bench, Allen versus Allen, and the injuries and matchups that could swing Samurai-SilverBacks and Dark Phoenix-Badgers.",
+      "file": "rotc-podcast-ep05-semifinals.mp3",
+      "bytes": 6788104,
+      "duration": 555,
+      "season": 2026,
+      "number": 5,
+      "published": "2026-12-22T19:49:53-05:00",
+      "guid": "rotc-podcast-b3ea3247-9621-4540-bd3e-d3258b9f3e9e"
     }
   ]
 }
